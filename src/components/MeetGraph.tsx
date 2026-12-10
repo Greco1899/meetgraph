@@ -8,6 +8,7 @@ import { isLinkTopic, KIND_LABEL, participantTopics, topicNodeId, type Topic, ty
 import { DP, KIND_COLOR } from "./colors";
 import { KIND_SHAPE, svgPath, type Shape } from "./shapes";
 import JoinForm, { TopicTag } from "./JoinForm";
+import Link from "next/link";
 import JoinQR from "./JoinQR";
 
 const Graph = dynamic(() => import("./Graph"), { ssr: false });
@@ -118,6 +119,7 @@ export default function MeetGraph() {
             {livePeople.length} {livePeople.length === 1 ? "person" : "people"} · {metCount} met in person
             {showDemo && <span> · {DEMO_PEOPLE.length} demo profiles until {DEMO_UNTIL} people join</span>}
           </p>
+          <Link href="/photos" className="pointer-events-auto mt-2 inline-block text-sm text-dp-cyan underline">Event photos</Link>
         </header>
 
         <div className="pointer-events-none absolute bottom-4 left-5 z-10 flex max-w-[calc(100%-2.5rem)] flex-wrap items-center gap-x-3 gap-y-1 text-[11px] md:max-w-[calc(100%-12rem)] md:gap-x-5 md:gap-y-1.5 md:text-xs text-dp-fg/85 lg:text-sm min-[1600px]:text-base">
