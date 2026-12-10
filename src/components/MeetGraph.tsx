@@ -108,9 +108,10 @@ export default function MeetGraph() {
         <header className="pointer-events-none absolute left-0 top-0 z-10 p-5 md:p-7">
           <h1 className="text-3xl font-semibold tracking-tight text-dp-fg md:text-4xl">
             Meet<span className="text-dp-purple">Graph</span>
+            <span className="block text-xl md:text-2xl">Who did you miss at the event?</span>
           </h1>
           <p className="mt-1 max-w-md text-sm text-dp-fg/80 md:text-base">
-            Answer a few quick taps and see who in this room you have something in common with. Live.
+            Find attendees who share your interests and start the conversation you missed.
           </p>
           <p className="mt-3 text-xs uppercase tracking-widest text-dp-comment">
             {livePeople.length} {livePeople.length === 1 ? "person" : "people"} · {metCount} met in person
