@@ -15,10 +15,11 @@ type GNode = {
   label: string;
   kind?: TopicKind;
   count: number;
+  demo?: boolean;
   x?: number;
   y?: number;
 };
-type GLink = { source: string; target: string; kind: "met" | TopicKind };
+type GLink = { source: string; target: string; kind: "met" | TopicKind; demo?: boolean };
 
 export default function Graph({
   people,
@@ -49,7 +50,7 @@ export default function Graph({
   const data = useMemo(() => {
     const node = (id: string, init: Omit<GNode, "id">) => {
       const n = nodeCache.get(id) ?? { id, ...init };
-      Object.assign(n, { label: init.label, count: init.count, kind: init.kind });
+      Object.assign(n, { label: init.label, count: init.count, kind: init.kind, demo: init.demo });
       nodeCache.set(id, n);
       return n;
     };
@@ -66,16 +67,17 @@ export default function Graph({
     const nodes: GNode[] = [];
     const links: GLink[] = [];
     const ids = new Set(people.map((p) => p.id));
+    const demoIds = new Set(people.filter((p) => p.demo).map((p) => p.id));
     const degree = new Map<string, number>();
     const bump = (id: string) => degree.set(id, (degree.get(id) ?? 0) + 1);
 
-    const hideSingletons = people.length >= SINGLETON_TOPIC_LIMIT;
+    const hideSingletons = people.length - demoIds.size >= SINGLETON_TOPIC_LIMIT;
     for (const [key, t] of topics) {
       if (hideSingletons && t.people.length < 2) continue;
       const id = topicNodeId(key);
       nodes.push(node(id, { type: "topic", label: t.label, kind: t.kind, count: t.people.length }));
       for (const pid of t.people) {
-        links.push({ source: pid, target: id, kind: t.kind });
+        links.push({ source: pid, target: id, kind: t.kind, demo: demoIds.has(pid) });
         bump(pid);
       }
     }
@@ -86,12 +88,12 @@ export default function Graph({
       const key = [c.source, c.target].sort().join("|");
       if (seen.has(key)) continue;
       seen.add(key);
-      links.push({ source: c.source, target: c.target, kind: "met" });
+      links.push({ source: c.source, target: c.target, kind: "met", demo: demoIds.has(c.source) || demoIds.has(c.target) });
       bump(c.source);
       bump(c.target);
     }
 
-    for (const p of people) nodes.push(node(p.id, { type: "person", label: p.name, count: degree.get(p.id) ?? 0 }));
+    for (const p of people) nodes.push(node(p.id, { type: "person", label: p.name, count: degree.get(p.id) ?? 0, demo: p.demo }));
     return { nodes, links };
   }, [people, connections, nodeCache]);
 
@@ -104,11 +106,13 @@ export default function Graph({
         backgroundColor="rgba(0,0,0,0)"
         cooldownTicks={150}
         linkColor={(l) => {
-          const k = (l as GLink).kind;
-          return k === "met" ? MET_COLOR : `${KIND_COLOR[k]}40`;
+          const { kind: k, demo } = l as GLink;
+          if (k === "met") return demo ? `${MET_COLOR}66` : MET_COLOR;
+          return `${KIND_COLOR[k]}${demo ? "26" : "40"}`;
         }}
+        linkLineDash={(l) => ((l as GLink).demo ? [3, 3] : null)}
         linkWidth={(l) => ((l as GLink).kind === "met" ? 2.5 : 1)}
-        linkDirectionalParticles={(l) => ((l as GLink).kind === "met" ? 2 : 0)}
+        linkDirectionalParticles={(l) => ((l as GLink).kind === "met" && !(l as GLink).demo ? 2 : 0)}
         linkDirectionalParticleWidth={2}
         linkDirectionalParticleColor={() => MET_COLOR}
         onNodeClick={(n) => onSelect((n as GNode).id)}
@@ -141,6 +145,25 @@ export default function Graph({
           }
 
           const r = 6 + Math.min(n.count, 12) * 0.4;
+          if (n.demo) {
+            // Demo profile: hollow, dashed, muted, so it never reads as a real person.
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, 2 * Math.PI);
+            ctx.fillStyle = DP.bg;
+            ctx.fill();
+            ctx.setLineDash([3 / scale, 2.5 / scale]);
+            ctx.lineWidth = (isSel ? 2.5 : 1.5) / scale;
+            ctx.strokeStyle = isSel ? DP.fg : DP.comment;
+            ctx.stroke();
+            ctx.setLineDash([]);
+            const fs = Math.max(11 / scale, 2.5);
+            ctx.font = `italic ${fs}px var(--font-geist-sans), sans-serif`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "top";
+            ctx.fillStyle = DP.comment;
+            ctx.fillText(`${n.label} · demo`, x, y + r + 2);
+            return;
+          }
           ctx.beginPath();
           ctx.arc(x, y, r, 0, 2 * Math.PI);
           ctx.fillStyle = isMe ? ME_COLOR : PERSON_COLOR;

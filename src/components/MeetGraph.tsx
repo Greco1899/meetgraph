@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { DEMO_CONNECTIONS, DEMO_PEOPLE, DEMO_UNTIL } from "@/lib/demo";
 import { supabase, type Connection, type Participant } from "@/lib/supabase";
 import { KIND_LABEL, participantTopics, topicNodeId, type Topic, type TopicKind } from "@/lib/topics";
 import { KIND_COLOR } from "./colors";
@@ -14,8 +15,8 @@ const ME_KEY = "meetgraph:me";
 const noop = () => () => {};
 
 export default function MeetGraph() {
-  const [people, setPeople] = useState<Participant[]>([]);
-  const [connections, setConnections] = useState<Connection[]>([]);
+  const [livePeople, setPeople] = useState<Participant[]>([]);
+  const [liveConnections, setConnections] = useState<Connection[]>([]);
   const storedMeId = useSyncExternalStore(noop, () => localStorage.getItem(ME_KEY), () => null);
   const [joinedId, setJoinedId] = useState<string | null>(null);
   const meId = joinedId ?? storedMeId;
@@ -48,6 +49,11 @@ export default function MeetGraph() {
     };
   }, []);
 
+  // Demo profiles fill the empty room at the start and drop out once enough real people join.
+  const showDemo = !loading && livePeople.length < DEMO_UNTIL;
+  const people = useMemo(() => (showDemo ? [...livePeople, ...DEMO_PEOPLE] : livePeople), [showDemo, livePeople]);
+  const connections = useMemo(() => (showDemo ? [...liveConnections, ...DEMO_CONNECTIONS] : liveConnections), [showDemo, liveConnections]);
+
   const topicsById = useMemo(() => new Map(people.map((p) => [p.id, participantTopics(p)])), [people]);
   const me = people.find((p) => p.id === meId) ?? null;
   const myKeys = useMemo(() => new Set((meId ? topicsById.get(meId) : [])?.map((t) => t.key)), [topicsById, meId]);
@@ -74,7 +80,7 @@ export default function MeetGraph() {
   const suggestions = useMemo(() => {
     if (!me) return [];
     return people
-      .filter((p) => p.id !== me.id && !metIds.has(p.id))
+      .filter((p) => p.id !== me.id && !p.demo && !metIds.has(p.id))
       .map((p) => ({ p, shared: (topicsById.get(p.id) ?? []).filter((t) => myKeys.has(t.key)) }))
       .filter((x) => x.shared.length > 0)
       .sort((a, b) => b.shared.length - a.shared.length)
@@ -88,13 +94,13 @@ export default function MeetGraph() {
   };
 
   const markMet = async (otherId: string) => {
-    if (!meId || metIds.has(otherId)) return;
+    if (!meId || metIds.has(otherId) || otherId.startsWith("demo-")) return;
     const { data, error } = await supabase.from("connections").insert({ source: meId, target: otherId }).select().single();
     if (data) setConnections((prev) => (prev.some((x) => x.id === data.id) ? prev : [...prev, data]));
     if (error) console.error(error);
   };
 
-  const metCount = new Set(connections.map((c) => [c.source, c.target].sort().join("|"))).size;
+  const metCount = new Set(liveConnections.map((c) => [c.source, c.target].sort().join("|"))).size;
 
   return (
     <main className="flex h-dvh flex-col md:flex-row">
@@ -107,12 +113,14 @@ export default function MeetGraph() {
             Answer a few quick taps and see who in this room you have something in common with. Live.
           </p>
           <p className="mt-3 text-xs uppercase tracking-widest text-dp-comment">
-            {people.length} {people.length === 1 ? "person" : "people"} · {metCount} met in person
+            {livePeople.length} {livePeople.length === 1 ? "person" : "people"} · {metCount} met in person
+            {showDemo && <span> · {DEMO_PEOPLE.length} demo profiles until {DEMO_UNTIL} people join</span>}
           </p>
         </header>
 
         <div className="pointer-events-none absolute bottom-4 left-5 z-10 flex max-w-[70%] flex-wrap gap-x-4 gap-y-1 text-xs text-dp-comment">
           <Legend color="var(--color-dp-purple)" dot label="Person" />
+          {showDemo && <Legend color="var(--color-dp-comment)" dashed label="Demo profile" />}
           {(Object.keys(KIND_LABEL) as TopicKind[]).map((k) => (
             <Legend key={k} color={KIND_COLOR[k]} label={KIND_LABEL[k]} ring />
           ))}
@@ -150,11 +158,26 @@ export default function MeetGraph() {
   );
 }
 
-function Legend({ color, label, dot, ring, line }: { color: string; label: string; dot?: boolean; ring?: boolean; line?: boolean }) {
+function Legend({
+  color,
+  label,
+  dot,
+  ring,
+  dashed,
+  line,
+}: {
+  color: string;
+  label: string;
+  dot?: boolean;
+  ring?: boolean;
+  dashed?: boolean;
+  line?: boolean;
+}) {
   return (
     <span className="flex items-center gap-1.5">
       {dot && <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: color }} />}
       {ring && <span className="inline-block h-2.5 w-2.5 rounded-full border-2" style={{ borderColor: color }} />}
+      {dashed && <span className="inline-block h-2.5 w-2.5 rounded-full border border-dashed" style={{ borderColor: color }} />}
       {line && <span className="inline-block h-0.5 w-4" style={{ background: color }} />}
       {label}
     </span>
@@ -255,6 +278,12 @@ function PersonCard({
         {person.role && <p className="text-dp-fg">{person.role}</p>}
       </div>
 
+      {person.demo && (
+        <p className="rounded-lg border border-dashed border-dp-comment p-3 text-sm text-dp-comment">
+          Demo profile. This is a made-up person who shows how the graph works. Demo profiles disappear once {DEMO_UNTIL} real people have joined.
+        </p>
+      )}
+
       {shared.length > 0 && (
         <div className="rounded-lg bg-dp-selection p-3">
           <p className="mb-2 text-sm font-medium text-dp-yellow">You both share {shared.length === 1 ? "this" : `these ${shared.length}`}. Start here:</p>
@@ -283,6 +312,7 @@ function PersonCard({
       )}
 
       {!isMe &&
+        !person.demo &&
         (me ? (
           <button
             onClick={onMet}
@@ -329,6 +359,7 @@ function TopicCard({
             <button onClick={() => onPick(p.id)} className="w-full rounded-lg bg-dp-selection p-3 text-left transition hover:ring-2 hover:ring-dp-purple">
               <span className="font-medium text-dp-fg">{p.name}</span>
               {p.id === meId && <span className="text-dp-comment"> (you)</span>}
+              {p.demo && <span className="text-sm italic text-dp-comment"> · demo</span>}
               {p.role && <p className="text-sm text-dp-comment">{p.role}</p>}
             </button>
           </li>

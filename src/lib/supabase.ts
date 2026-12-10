@@ -19,6 +19,8 @@ export type Participant = {
   working_on_topics: string[];
   linkedin: string | null;
   created_at: string;
+  /** Client-only demo profile from src/lib/demo.ts; never stored. */
+  demo?: boolean;
 };
 
 export type Connection = {
