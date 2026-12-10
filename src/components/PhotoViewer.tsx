@@ -58,7 +58,7 @@ export default function PhotoViewer({ photos, index, onIndex, onClose }: Props) 
       <div className="flex items-center justify-between gap-4 px-5 py-3 text-sm" onClick={(e) => e.stopPropagation()}>
         <p className="text-dp-fg/80">
           {photo.participants?.name ? <span className="text-dp-fg">{photo.participants.name}</span> : "Someone"} · {when}
-          <span className="text-dp-comment"> · {index + 1} of {photos.length}</span>
+          <span className="text-dp-fg/60"> · {index + 1} of {photos.length}</span>
         </p>
         <div className="flex items-center gap-4">
           <a href={url} target="_blank" rel="noreferrer" className="text-dp-cyan underline">Open original</a>

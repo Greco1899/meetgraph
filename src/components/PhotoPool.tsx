@@ -191,7 +191,7 @@ export default function PhotoPool() {
           <p className="mt-3 text-dp-fg/80">
             Add your view of the event. Anyone with the link can browse and add to it, so ask before posting close-ups of people.
             {!loading && !loadError && photos.length > 0 && (
-              <span className="text-dp-comment"> · {photos.length}{more ? "+" : ""} {photos.length === 1 ? "photo" : "photos"}</span>
+              <span className="text-dp-fg/60"> · {photos.length}{more ? "+" : ""} {photos.length === 1 ? "photo" : "photos"}</span>
             )}
           </p>
         </div>
