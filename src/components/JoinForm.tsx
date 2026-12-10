@@ -155,14 +155,25 @@ export default function JoinForm({ onJoined }: { onJoined: (p: Participant) => v
         <input className="input" placeholder="e.g. Wei Ling" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoComplete="given-name" required />
       </Q>
 
-      <Q n={2} title="Mechanical keyboard: must-have or meh?">
+      <Q n={2} title="What do you do?" hint={`${roleWords}/${MAX_ROLE_WORDS} words`}>
+        <input className="input" placeholder="e.g. Designer at a fintech" value={role} onChange={(e) => onRole(e.target.value)} maxLength={60} />
+        {worksAs.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {worksAs.map((w) => (
+              <TopicTag key={w} kind="works" label={w} />
+            ))}
+          </div>
+        )}
+      </Q>
+
+      <Q n={3} title="Mechanical keyboard: must-have or meh?">
         <div className="flex gap-2">
           <Chip label="Must-have ⌨️" active={keyboard === "must-have"} onClick={() => setKeyboard(keyboard === "must-have" ? null : "must-have")} />
           <Chip label="Meh" active={keyboard === "meh"} onClick={() => setKeyboard(keyboard === "meh" ? null : "meh")} />
         </div>
       </Q>
 
-      <Q n={3} title="Which AI agents do you use?" hint="Tap all that apply.">
+      <Q n={4} title="Which AI agents do you use?" hint="Tap all that apply.">
         <div className="flex flex-wrap gap-2">
           {[...AGENTS, ...AGENTS_NOT_YET].map((a) => (
             <Chip key={a} label={a} active={agents.includes(a)} color={KIND_COLOR.uses} onClick={() => toggleAgent(a)} />
@@ -170,7 +181,7 @@ export default function JoinForm({ onJoined }: { onJoined: (p: Participant) => v
         </div>
       </Q>
 
-      <Q n={4} title="Pick up to 3 things you're into outside tech." hint={`${into.length}/${MAX_INTO} picked`}>
+      <Q n={5} title="Pick up to 3 things you're into outside tech." hint={`${into.length}/${MAX_INTO} picked`}>
         <div className="flex flex-wrap gap-2">
           {[...INTO_OPTIONS, ...customInto].map((i) => {
             const on = has(into, i);
@@ -196,17 +207,6 @@ export default function JoinForm({ onJoined }: { onJoined: (p: Participant) => v
             Add
           </button>
         </div>
-      </Q>
-
-      <Q n={5} title="What do you do?" hint={`${roleWords}/${MAX_ROLE_WORDS} words`}>
-        <input className="input" placeholder="e.g. Designer at a fintech" value={role} onChange={(e) => onRole(e.target.value)} maxLength={60} />
-        {worksAs.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {worksAs.map((w) => (
-              <TopicTag key={w} kind="works" label={w} />
-            ))}
-          </div>
-        )}
       </Q>
 
       <Q n={6} title="What are you building or tinkering with right now?">
