@@ -138,7 +138,3 @@ export function normalizeLinkedIn(raw: string): string | null | "invalid" {
 }
 
 export const topicNodeId = (key: string) => `t:${key}`;
-
-// "Curious but haven't tried" / "Nope, not for me" describe not using an agent, so they never link people.
-// They still show on the person's own card.
-export const isLinkTopic = (t: Topic) => !(t.kind === "uses" && AGENTS_NOT_YET.includes(t.label));
