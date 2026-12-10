@@ -120,9 +120,9 @@ export default function MeetGraph() {
 
         <div className="pointer-events-none absolute bottom-4 left-5 z-10 flex max-w-[70%] flex-wrap gap-x-4 gap-y-1 text-xs text-dp-comment">
           <Legend color="var(--color-dp-purple)" dot label="Person" />
-          {showDemo && <Legend color="var(--color-dp-comment)" dashed label="Demo profile" />}
+          {showDemo && <Legend color="var(--color-dp-comment)" square label="Demo profile" />}
           {(Object.keys(KIND_LABEL) as TopicKind[]).map((k) => (
-            <Legend key={k} color={KIND_COLOR[k]} label={KIND_LABEL[k]} ring />
+            <Legend key={k} color={KIND_COLOR[k]} label={KIND_LABEL[k]} triangle />
           ))}
           <Legend color="var(--color-dp-yellow)" line label="Met in person" />
         </div>
@@ -162,22 +162,24 @@ function Legend({
   color,
   label,
   dot,
-  ring,
-  dashed,
+  triangle,
+  square,
   line,
 }: {
   color: string;
   label: string;
   dot?: boolean;
-  ring?: boolean;
-  dashed?: boolean;
+  triangle?: boolean;
+  square?: boolean;
   line?: boolean;
 }) {
   return (
     <span className="flex items-center gap-1.5">
       {dot && <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: color }} />}
-      {ring && <span className="inline-block h-2.5 w-2.5 rounded-full border-2" style={{ borderColor: color }} />}
-      {dashed && <span className="inline-block h-2.5 w-2.5 rounded-full border border-dashed" style={{ borderColor: color }} />}
+      {triangle && (
+        <span className="inline-block h-2.5 w-3" style={{ background: color, clipPath: "polygon(50% 0, 100% 100%, 0 100%)" }} />
+      )}
+      {square && <span className="inline-block h-2.5 w-2.5" style={{ background: color }} />}
       {line && <span className="inline-block h-0.5 w-4" style={{ background: color }} />}
       {label}
     </span>

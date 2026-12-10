@@ -119,8 +119,8 @@ export default function Graph({
         onEngineStop={() => fg.current?.zoomToFit(600, Math.min(size.w, size.h) * 0.12)}
         linkColor={(l) => {
           const { kind: k, demo } = l as GLink;
-          if (k === "met") return demo ? `${MET_COLOR}66` : MET_COLOR;
-          return `${KIND_COLOR[k]}${demo ? "26" : "40"}`;
+          if (k === "met") return demo ? `${MET_COLOR}80` : MET_COLOR;
+          return `${KIND_COLOR[k]}${demo ? "40" : "70"}`;
         }}
         linkLineDash={(l) => ((l as GLink).demo ? [3, 3] : null)}
         linkWidth={(l) => ((l as GLink).kind === "met" ? 2.5 : 1)}
@@ -131,66 +131,47 @@ export default function Graph({
         onBackgroundClick={() => onSelect(null)}
         nodeLabel={() => ""}
         nodeCanvasObject={(node, ctx, scale) => {
+          // Solid shapes: circle = person, triangle = topic, square = demo profile.
           const n = node as GNode;
           const isMe = n.id === meId;
           const isSel = n.id === selectedId;
           const x = n.x!;
           const y = n.y!;
 
-          if (n.type === "topic") {
-            const color = KIND_COLOR[n.kind!];
-            const r = 3 + Math.min(n.count, 10) * 1.1;
-            ctx.beginPath();
-            ctx.arc(x, y, r, 0, 2 * Math.PI);
-            ctx.fillStyle = DP.bg;
-            ctx.fill();
-            ctx.lineWidth = (isSel ? 3 : 1.5) / scale;
-            ctx.strokeStyle = color;
-            ctx.stroke();
-            const fs = Math.max((n.count > 1 ? 11 : 9) / scale, 2.5);
-            ctx.font = `${n.count > 1 ? "600 " : ""}${fs}px var(--font-geist-sans), sans-serif`;
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.fillStyle = color;
-            ctx.fillText(n.label, x, y + r + fs * 0.8);
-            return;
-          }
-
-          const r = 6 + Math.min(n.count, 12) * 0.4;
-          if (n.demo) {
-            // Demo profile: hollow, dashed, muted, so it never reads as a real person.
-            ctx.beginPath();
-            ctx.arc(x, y, r, 0, 2 * Math.PI);
-            ctx.fillStyle = DP.bg;
-            ctx.fill();
-            ctx.setLineDash([3 / scale, 2.5 / scale]);
-            ctx.lineWidth = (isSel ? 2.5 : 1.5) / scale;
-            ctx.strokeStyle = isSel ? DP.fg : DP.comment;
-            ctx.stroke();
-            ctx.setLineDash([]);
-            const fs = Math.max(11 / scale, 2.5);
-            ctx.font = `italic ${fs}px var(--font-geist-sans), sans-serif`;
-            ctx.textAlign = "center";
-            ctx.textBaseline = "top";
-            ctx.fillStyle = DP.comment;
-            ctx.fillText(`${n.label} · demo`, x, y + r + 2);
-            return;
-          }
+          let r: number;
+          let fill: string;
           ctx.beginPath();
-          ctx.arc(x, y, r, 0, 2 * Math.PI);
-          ctx.fillStyle = isMe ? ME_COLOR : PERSON_COLOR;
+          if (n.type === "topic") {
+            r = 5 + Math.min(n.count, 10) * 1.1; // circumradius
+            fill = KIND_COLOR[n.kind!];
+            ctx.moveTo(x, y - r);
+            ctx.lineTo(x + r * 0.866, y + r * 0.5);
+            ctx.lineTo(x - r * 0.866, y + r * 0.5);
+            ctx.closePath();
+          } else if (n.demo) {
+            r = 5 + Math.min(n.count, 12) * 0.3; // half side
+            fill = DP.comment;
+            ctx.rect(x - r, y - r, r * 2, r * 2);
+          } else {
+            r = 6 + Math.min(n.count, 12) * 0.4;
+            fill = isMe ? ME_COLOR : PERSON_COLOR;
+            ctx.arc(x, y, r, 0, 2 * Math.PI);
+          }
+          ctx.fillStyle = fill;
           ctx.fill();
           if (isSel || isMe) {
             ctx.lineWidth = 2.5 / scale;
             ctx.strokeStyle = DP.fg;
             ctx.stroke();
           }
-          const fs = Math.max(12 / scale, 3);
+
+          const fs = Math.max((n.type === "topic" && n.count < 2 ? 10 : 12) / scale, 3);
           ctx.font = `600 ${fs}px var(--font-geist-sans), sans-serif`;
           ctx.textAlign = "center";
           ctx.textBaseline = "top";
-          ctx.fillStyle = DP.fg;
-          ctx.fillText(isMe ? `${n.label} (you)` : n.label, x, y + r + 2);
+          ctx.fillStyle = n.type === "topic" ? fill : n.demo ? DP.comment : DP.fg;
+          const label = isMe ? `${n.label} (you)` : n.demo ? `${n.label} · demo` : n.label;
+          ctx.fillText(label, x, y + r + 2);
         }}
         nodePointerAreaPaint={(node, color, ctx) => {
           const n = node as GNode;

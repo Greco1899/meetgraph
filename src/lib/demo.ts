@@ -1,5 +1,5 @@
 // Demo profiles: made-up people mixed into the live graph so it isn't empty at the start of an event.
-// They are client-only (never written to Supabase), flagged `demo: true`, drawn as dashed hollow nodes,
+// They are client-only (never written to Supabase), flagged `demo: true`, drawn as solid grey-purple squares,
 // left out of suggestions, and can't be "met". They disappear once DEMO_UNTIL real people have joined.
 import type { Connection, Participant } from "./supabase";
 import { matchRoles, suggestBuildingTopics } from "./topics";
