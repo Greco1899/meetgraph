@@ -5,6 +5,8 @@ import { supabase, type Participant } from "@/lib/supabase";
 import {
   AGENTS,
   AGENTS_NOT_YET,
+  COUNTRY_OPTIONS,
+  MAX_COUNTRY_CHARS,
   INTO_OPTIONS,
   KIND_LABEL,
   MAX_BUILDING_CHARS,
@@ -75,6 +77,7 @@ const has = (list: string[], v: string) => list.some((x) => norm(x) === norm(v))
 
 export default function JoinForm({ onJoined }: { onJoined: (p: Participant) => void }) {
   const [name, setName] = useState("");
+  const [country, setCountry] = useState("");
   const [keyboard, setKeyboard] = useState<"must-have" | "meh" | null>(null);
   const [agents, setAgents] = useState<string[]>([]);
   const [into, setInto] = useState<string[]>([]);
@@ -134,6 +137,7 @@ export default function JoinForm({ onJoined }: { onJoined: (p: Participant) => v
         working_on: building.trim() || null,
         working_on_topics: buildingTopics,
         linkedin: linkedinValue,
+        country: country.trim() || null,
       })
       .select()
       .single();
@@ -166,14 +170,31 @@ export default function JoinForm({ onJoined }: { onJoined: (p: Participant) => v
         )}
       </Q>
 
-      <Q n={3} title="Mechanical keyboard: must-have or meh?">
+      <Q n={3} title="Which country are you from?">
+        <div className="flex flex-wrap gap-2">
+          {COUNTRY_OPTIONS.map(([flag, c]) => {
+            const on = norm(country) === norm(c);
+            return <Chip key={c} label={`${flag} ${c}`} active={on} color={KIND_COLOR.from} onClick={() => setCountry(on ? "" : c)} />;
+          })}
+        </div>
+        <input
+          className="input"
+          placeholder="Somewhere else? Type it here"
+          maxLength={MAX_COUNTRY_CHARS}
+          autoComplete="country-name"
+          value={COUNTRY_OPTIONS.some(([, c]) => norm(c) === norm(country)) ? "" : country}
+          onChange={(e) => setCountry(e.target.value)}
+        />
+      </Q>
+
+      <Q n={4} title="Mechanical keyboard: must-have or meh?">
         <div className="flex gap-2">
           <Chip label="Must-have ⌨️" active={keyboard === "must-have"} onClick={() => setKeyboard(keyboard === "must-have" ? null : "must-have")} />
           <Chip label="Meh" active={keyboard === "meh"} onClick={() => setKeyboard(keyboard === "meh" ? null : "meh")} />
         </div>
       </Q>
 
-      <Q n={4} title="Which AI agents do you use?" hint="Tap all that apply.">
+      <Q n={5} title="Which AI agents do you use?" hint="Tap all that apply.">
         <div className="flex flex-wrap gap-2">
           {[...AGENTS, ...AGENTS_NOT_YET].map((a) => (
             <Chip key={a} label={a} active={agents.includes(a)} color={KIND_COLOR.uses} onClick={() => toggleAgent(a)} />
@@ -181,7 +202,7 @@ export default function JoinForm({ onJoined }: { onJoined: (p: Participant) => v
         </div>
       </Q>
 
-      <Q n={5} title="Pick up to 3 things you're into outside tech." hint={`${into.length}/${MAX_INTO} picked`}>
+      <Q n={6} title="Pick up to 3 things you're into outside tech." hint={`${into.length}/${MAX_INTO} picked`}>
         <div className="flex flex-wrap gap-2">
           {[...INTO_OPTIONS, ...customInto].map((i) => {
             const on = has(into, i);
@@ -209,7 +230,7 @@ export default function JoinForm({ onJoined }: { onJoined: (p: Participant) => v
         </div>
       </Q>
 
-      <Q n={6} title="What are you building or tinkering with right now?">
+      <Q n={7} title="What are you building or tinkering with right now?">
         <input
           className="input"
           placeholder="e.g. a plant sensor for my HDB corridor"
@@ -238,7 +259,7 @@ export default function JoinForm({ onJoined }: { onJoined: (p: Participant) => v
         )}
       </Q>
 
-      <Q n={7} title="LinkedIn profile (optional)" hint="So people you missed can find you after the event. Only shown when someone opens your profile.">
+      <Q n={8} title="LinkedIn profile (optional)" hint="So people you missed can find you after the event. Only shown when someone opens your profile.">
         <input
           className="input"
           placeholder="linkedin.com/in/yourname"

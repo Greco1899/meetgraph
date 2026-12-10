@@ -1,9 +1,10 @@
 import type { Participant } from "./supabase";
 
-export type TopicKind = "uses" | "into" | "works" | "building";
+export type TopicKind = "from" | "uses" | "into" | "works" | "building";
 export type Topic = { kind: TopicKind; label: string; key: string };
 
 export const KIND_LABEL: Record<TopicKind, string> = {
+  from: "From",
   uses: "Uses",
   into: "Into",
   works: "Works as",
@@ -25,6 +26,12 @@ export const INTO_OPTIONS = [
   "Coffee", "Bouldering", "Food hunting", "Music", "Games", "Photography", "Running", "Cycling",
   "Reading", "Travel", "Cooking", "Football", "Anime", "Board games", "Pets",
 ];
+// Quick picks for "Which country are you from?" (Singapore event); anything else is typed in.
+export const COUNTRY_OPTIONS: [flag: string, name: string][] = [
+  ["🇸🇬", "Singapore"], ["🇲🇾", "Malaysia"], ["🇮🇩", "Indonesia"], ["🇮🇳", "India"], ["🇨🇳", "China"],
+  ["🇵🇭", "Philippines"], ["🇻🇳", "Vietnam"], ["🇹🇭", "Thailand"], ["🇦🇺", "Australia"], ["🇺🇸", "USA"], ["🇬🇧", "UK"],
+];
+export const MAX_COUNTRY_CHARS = 40;
 export const MAX_INTO = 3;
 export const MAX_ROLE_WORDS = 5;
 export const MAX_BUILDING_CHARS = 60;
@@ -115,6 +122,7 @@ export function participantTopics(p: Participant): Topic[] {
       out.push({ kind, label, key });
     }
   };
+  add("from", p.country ? [p.country] : []);
   add("works", p.works_as);
   add("uses", p.agents);
   add("into", [...(p.into_topics ?? []), ...(p.interests ?? [])]);

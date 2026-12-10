@@ -16,6 +16,7 @@ export const DP = {
 } as const;
 
 export const KIND_COLOR: Record<TopicKind, string> = {
+  from: DP.red,
   works: DP.orange,
   uses: DP.pink,
   into: DP.green,

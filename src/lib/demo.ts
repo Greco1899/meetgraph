@@ -38,6 +38,12 @@ export const DEMO_UNTIL = 10;
 
 const MET_PAIRS: [number, number][] = [[0, 1], [0, 7], [1, 11], [3, 9], [5, 17], [2, 12], [4, 16], [8, 14]];
 
+// One per SEEDS row, in order.
+const COUNTRIES = [
+  "Singapore", "India", "Singapore", "Malaysia", "India", "Singapore", "Indonesia", "Australia", "Malaysia",
+  "Singapore", "Philippines", "India", "Singapore", "UK", "Singapore", "Vietnam", "USA", "Singapore",
+];
+
 const id = (i: number) => `demo-${i}`;
 
 export const DEMO_PEOPLE: Participant[] = SEEDS.map(([name, keyboard, agents, into, role, workingOn], i) => ({
@@ -53,6 +59,7 @@ export const DEMO_PEOPLE: Participant[] = SEEDS.map(([name, keyboard, agents, in
   working_on: workingOn,
   working_on_topics: suggestBuildingTopics(workingOn),
   linkedin: null,
+  country: COUNTRIES[i] ?? null,
   created_at: new Date(Date.UTC(2026, 11, 10, 11, i)).toISOString(),
   demo: true,
 }));
