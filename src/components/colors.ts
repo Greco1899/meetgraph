@@ -1,8 +1,27 @@
-const PALETTE = ["#f472b6", "#a78bfa", "#34d399", "#fbbf24", "#60a5fa", "#fb7185", "#2dd4bf", "#c084fc"];
+import type { TopicKind } from "@/lib/topics";
 
-export function colorFor(interest: string | undefined) {
-  if (!interest) return "#94a3b8";
-  let h = 0;
-  for (const c of interest.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return PALETTE[h % PALETTE.length];
-}
+// Dracula PRO (Base). Keep in sync with the tokens in globals.css.
+export const DP = {
+  bg: "#22212C",
+  fg: "#F8F8F2",
+  comment: "#7970A9",
+  selection: "#454158",
+  cyan: "#80FFEA",
+  green: "#8AFF80",
+  orange: "#FFCA80",
+  pink: "#FF80BF",
+  purple: "#9580FF",
+  red: "#FF9580",
+  yellow: "#FFFF80",
+} as const;
+
+export const KIND_COLOR: Record<TopicKind, string> = {
+  works: DP.orange,
+  uses: DP.pink,
+  into: DP.green,
+  building: DP.cyan,
+};
+
+export const PERSON_COLOR = DP.purple;
+export const ME_COLOR = DP.yellow;
+export const MET_COLOR = DP.yellow;

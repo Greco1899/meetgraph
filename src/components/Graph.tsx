@@ -3,10 +3,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import ForceGraph2D from "react-force-graph-2d";
 import type { Connection, Participant } from "@/lib/supabase";
-import { colorFor } from "./colors";
+import { participantTopics, topicNodeId, type TopicKind } from "@/lib/topics";
+import { DP, KIND_COLOR, ME_COLOR, MET_COLOR, PERSON_COLOR } from "./colors";
 
-type GNode = { id: string; name: string; color: string; degree: number; x?: number; y?: number };
-type GLink = { source: string; target: string; kind: "met" | "shared"; weight: number };
+// Hide one-person topics once the room is busy, so the big screen stays readable.
+const SINGLETON_TOPIC_LIMIT = 12;
+
+type GNode = {
+  id: string;
+  type: "person" | "topic";
+  label: string;
+  kind?: TopicKind;
+  count: number;
+  x?: number;
+  y?: number;
+};
+type GLink = { source: string; target: string; kind: "met" | TopicKind };
 
 export default function Graph({
   people,
@@ -31,45 +43,57 @@ export default function Graph({
     return () => ro.disconnect();
   }, []);
 
-  // Keep node objects stable across updates so the simulation doesn't restart from scratch.
-  const nodeCache = useRef(new Map<string, GNode>());
+  // Keep node objects stable across updates so the simulation keeps positions.
+  const [nodeCache] = useState(() => new Map<string, GNode>());
 
   const data = useMemo(() => {
-    const ids = new Set(people.map((p) => p.id));
+    const node = (id: string, init: Omit<GNode, "id">) => {
+      const n = nodeCache.get(id) ?? { id, ...init };
+      Object.assign(n, { label: init.label, count: init.count, kind: init.kind });
+      nodeCache.set(id, n);
+      return n;
+    };
+
+    const topics = new Map<string, { kind: TopicKind; label: string; people: string[] }>();
+    for (const p of people) {
+      for (const t of participantTopics(p)) {
+        const entry = topics.get(t.key) ?? { kind: t.kind, label: t.label, people: [] };
+        entry.people.push(p.id);
+        topics.set(t.key, entry);
+      }
+    }
+
+    const nodes: GNode[] = [];
     const links: GLink[] = [];
-    const met = new Set<string>();
+    const ids = new Set(people.map((p) => p.id));
+    const degree = new Map<string, number>();
+    const bump = (id: string) => degree.set(id, (degree.get(id) ?? 0) + 1);
+
+    const hideSingletons = people.length >= SINGLETON_TOPIC_LIMIT;
+    for (const [key, t] of topics) {
+      if (hideSingletons && t.people.length < 2) continue;
+      const id = topicNodeId(key);
+      nodes.push(node(id, { type: "topic", label: t.label, kind: t.kind, count: t.people.length }));
+      for (const pid of t.people) {
+        links.push({ source: pid, target: id, kind: t.kind });
+        bump(pid);
+      }
+    }
+
+    const seen = new Set<string>();
     for (const c of connections) {
       if (!ids.has(c.source) || !ids.has(c.target)) continue;
       const key = [c.source, c.target].sort().join("|");
-      if (met.has(key)) continue;
-      met.add(key);
-      links.push({ source: c.source, target: c.target, kind: "met", weight: 1 });
+      if (seen.has(key)) continue;
+      seen.add(key);
+      links.push({ source: c.source, target: c.target, kind: "met" });
+      bump(c.source);
+      bump(c.target);
     }
-    for (let i = 0; i < people.length; i++) {
-      const a = new Set(people[i].interests.map((s) => s.toLowerCase()));
-      for (let j = i + 1; j < people.length; j++) {
-        const shared = people[j].interests.filter((s) => a.has(s.toLowerCase())).length;
-        const key = [people[i].id, people[j].id].sort().join("|");
-        if (shared > 0 && !met.has(key)) {
-          links.push({ source: people[i].id, target: people[j].id, kind: "shared", weight: shared });
-        }
-      }
-    }
-    const degree = new Map<string, number>();
-    for (const l of links) {
-      degree.set(l.source, (degree.get(l.source) ?? 0) + 1);
-      degree.set(l.target, (degree.get(l.target) ?? 0) + 1);
-    }
-    const nodes = people.map((p) => {
-      const n = nodeCache.current.get(p.id) ?? { id: p.id, name: p.name, color: "", degree: 0 };
-      n.name = p.name;
-      n.color = colorFor(p.interests[0]);
-      n.degree = degree.get(p.id) ?? 0;
-      nodeCache.current.set(p.id, n);
-      return n;
-    });
+
+    for (const p of people) nodes.push(node(p.id, { type: "person", label: p.name, count: degree.get(p.id) ?? 0 }));
     return { nodes, links };
-  }, [people, connections]);
+  }, [people, connections, nodeCache]);
 
   return (
     <div ref={wrap} className="absolute inset-0">
@@ -78,39 +102,60 @@ export default function Graph({
         height={size.h}
         graphData={data}
         backgroundColor="rgba(0,0,0,0)"
-        cooldownTicks={120}
-        linkColor={(l) => ((l as GLink).kind === "met" ? "rgba(125,211,252,0.9)" : "rgba(148,163,184,0.18)")}
-        linkWidth={(l) => ((l as GLink).kind === "met" ? 2.5 : Math.min(0.6 * (l as GLink).weight, 2))}
-        linkLineDash={(l) => ((l as GLink).kind === "met" ? null : [2, 3])}
+        cooldownTicks={150}
+        linkColor={(l) => {
+          const k = (l as GLink).kind;
+          return k === "met" ? MET_COLOR : `${KIND_COLOR[k]}40`;
+        }}
+        linkWidth={(l) => ((l as GLink).kind === "met" ? 2.5 : 1)}
         linkDirectionalParticles={(l) => ((l as GLink).kind === "met" ? 2 : 0)}
         linkDirectionalParticleWidth={2}
-        linkDirectionalParticleColor={() => "#7dd3fc"}
+        linkDirectionalParticleColor={() => MET_COLOR}
         onNodeClick={(n) => onSelect((n as GNode).id)}
         onBackgroundClick={() => onSelect(null)}
         nodeLabel={() => ""}
         nodeCanvasObject={(node, ctx, scale) => {
           const n = node as GNode;
-          const r = 5 + Math.min(n.degree, 12) * 0.6;
           const isMe = n.id === meId;
           const isSel = n.id === selectedId;
+          const x = n.x!;
+          const y = n.y!;
+
+          if (n.type === "topic") {
+            const color = KIND_COLOR[n.kind!];
+            const r = 3 + Math.min(n.count, 10) * 1.1;
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, 2 * Math.PI);
+            ctx.fillStyle = DP.bg;
+            ctx.fill();
+            ctx.lineWidth = (isSel ? 3 : 1.5) / scale;
+            ctx.strokeStyle = color;
+            ctx.stroke();
+            const fs = Math.max((n.count > 1 ? 11 : 9) / scale, 2.5);
+            ctx.font = `${n.count > 1 ? "600 " : ""}${fs}px var(--font-geist-sans), sans-serif`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillStyle = color;
+            ctx.fillText(n.label, x, y + r + fs * 0.8);
+            return;
+          }
+
+          const r = 6 + Math.min(n.count, 12) * 0.4;
           ctx.beginPath();
-          ctx.arc(n.x!, n.y!, r, 0, 2 * Math.PI);
-          ctx.fillStyle = n.color;
-          ctx.shadowColor = n.color;
-          ctx.shadowBlur = isSel || isMe ? 20 : 8;
+          ctx.arc(x, y, r, 0, 2 * Math.PI);
+          ctx.fillStyle = isMe ? ME_COLOR : PERSON_COLOR;
           ctx.fill();
-          ctx.shadowBlur = 0;
-          if (isMe || isSel) {
-            ctx.lineWidth = 2 / scale;
-            ctx.strokeStyle = "#fff";
+          if (isSel || isMe) {
+            ctx.lineWidth = 2.5 / scale;
+            ctx.strokeStyle = DP.fg;
             ctx.stroke();
           }
-          const fontSize = Math.max(11 / scale, 3);
-          ctx.font = `${isMe ? "600 " : ""}${fontSize}px var(--font-geist-sans), sans-serif`;
+          const fs = Math.max(12 / scale, 3);
+          ctx.font = `600 ${fs}px var(--font-geist-sans), sans-serif`;
           ctx.textAlign = "center";
           ctx.textBaseline = "top";
-          ctx.fillStyle = isMe ? "#fff" : "rgba(229,231,235,0.85)";
-          ctx.fillText(isMe ? `${n.name} (you)` : n.name, n.x!, n.y! + r + 2);
+          ctx.fillStyle = DP.fg;
+          ctx.fillText(isMe ? `${n.label} (you)` : n.label, x, y + r + 2);
         }}
         nodePointerAreaPaint={(node, color, ctx) => {
           const n = node as GNode;

@@ -11,6 +11,13 @@ export type Participant = {
   role: string | null;
   interests: string[];
   looking_for: string | null;
+  keyboard: "must-have" | "meh" | null;
+  agents: string[];
+  into_topics: string[];
+  works_as: string[];
+  working_on: string | null;
+  working_on_topics: string[];
+  linkedin: string | null;
   created_at: string;
 };
 

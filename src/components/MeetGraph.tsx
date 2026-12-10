@@ -1,27 +1,28 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { supabase, type Connection, type Participant } from "@/lib/supabase";
-import { colorFor } from "./colors";
+import { KIND_LABEL, participantTopics, topicNodeId, type Topic, type TopicKind } from "@/lib/topics";
+import { KIND_COLOR } from "./colors";
+import JoinForm, { TopicTag } from "./JoinForm";
+import JoinQR from "./JoinQR";
 
 const Graph = dynamic(() => import("./Graph"), { ssr: false });
 
-const SUGGESTED = ["AI", "Startups", "Design", "Dev tools", "Data", "Product", "Gaming", "Open source", "Mobile", "Fintech", "Health", "Music"];
 const ME_KEY = "meetgraph:me";
-
-const norm = (s: string) => s.trim().toLowerCase();
+const noop = () => () => {};
 
 export default function MeetGraph() {
   const [people, setPeople] = useState<Participant[]>([]);
   const [connections, setConnections] = useState<Connection[]>([]);
-  const [meId, setMeId] = useState<string | null>(null);
+  const storedMeId = useSyncExternalStore(noop, () => localStorage.getItem(ME_KEY), () => null);
+  const [joinedId, setJoinedId] = useState<string | null>(null);
+  const meId = joinedId ?? storedMeId;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    setMeId(localStorage.getItem(ME_KEY));
-
     const load = async () => {
       const [p, c] = await Promise.all([
         supabase.from("participants").select("*").order("created_at"),
@@ -47,8 +48,17 @@ export default function MeetGraph() {
     };
   }, []);
 
+  const topicsById = useMemo(() => new Map(people.map((p) => [p.id, participantTopics(p)])), [people]);
   const me = people.find((p) => p.id === meId) ?? null;
-  const selected = people.find((p) => p.id === selectedId) ?? null;
+  const myKeys = useMemo(() => new Set((meId ? topicsById.get(meId) : [])?.map((t) => t.key)), [topicsById, meId]);
+
+  const selectedPerson = people.find((p) => p.id === selectedId) ?? null;
+  const selectedTopic = useMemo(() => {
+    if (!selectedId?.startsWith("t:")) return null;
+    const topic = [...topicsById.values()].flat().find((x) => topicNodeId(x.key) === selectedId);
+    if (!topic) return null;
+    return { topic, people: people.filter((p) => topicsById.get(p.id)?.some((x) => x.key === topic.key)) };
+  }, [selectedId, topicsById, people]);
 
   const metIds = useMemo(() => {
     const s = new Set<string>();
@@ -59,30 +69,27 @@ export default function MeetGraph() {
     return s;
   }, [connections, meId]);
 
+  const sharedWithMe = (p: Participant) => (topicsById.get(p.id) ?? []).filter((t) => myKeys.has(t.key));
+
   const suggestions = useMemo(() => {
     if (!me) return [];
-    const mine = new Set(me.interests.map(norm));
     return people
       .filter((p) => p.id !== me.id && !metIds.has(p.id))
-      .map((p) => ({ p, shared: p.interests.filter((i) => mine.has(norm(i))) }))
+      .map((p) => ({ p, shared: (topicsById.get(p.id) ?? []).filter((t) => myKeys.has(t.key)) }))
       .filter((x) => x.shared.length > 0)
       .sort((a, b) => b.shared.length - a.shared.length)
-      .slice(0, 4);
-  }, [me, people, metIds]);
+      .slice(0, 5);
+  }, [me, people, metIds, topicsById, myKeys]);
 
   const onJoined = (p: Participant) => {
     localStorage.setItem(ME_KEY, p.id);
-    setMeId(p.id);
+    setJoinedId(p.id);
     setPeople((prev) => (prev.some((x) => x.id === p.id) ? prev : [...prev, p]));
   };
 
   const markMet = async (otherId: string) => {
     if (!meId || metIds.has(otherId)) return;
-    const { data, error } = await supabase
-      .from("connections")
-      .insert({ source: meId, target: otherId })
-      .select()
-      .single();
+    const { data, error } = await supabase.from("connections").insert({ source: meId, target: otherId }).select().single();
     if (data) setConnections((prev) => (prev.some((x) => x.id === data.id) ? prev : [...prev, data]));
     if (error) console.error(error);
   };
@@ -91,47 +98,48 @@ export default function MeetGraph() {
 
   return (
     <main className="flex h-dvh flex-col md:flex-row">
-      <section className="relative min-h-[55dvh] flex-1 overflow-hidden">
+      <section className="relative min-h-[50dvh] flex-1 overflow-hidden">
         <header className="pointer-events-none absolute left-0 top-0 z-10 p-5 md:p-7">
-          <h1 className="text-3xl font-semibold tracking-tight text-white md:text-4xl">
-            Meet<span className="text-sky-300">Graph</span>
+          <h1 className="text-3xl font-semibold tracking-tight text-dp-fg md:text-4xl">
+            Meet<span className="text-dp-purple">Graph</span>
           </h1>
-          <p className="mt-1 max-w-md text-sm text-slate-300 md:text-base">
-            Join, add your interests, and see who you should meet in this room. Live.
+          <p className="mt-1 max-w-md text-sm text-dp-fg/80 md:text-base">
+            Answer a few quick taps and see who in this room you have something in common with. Live.
           </p>
-          <p className="mt-3 text-xs uppercase tracking-widest text-slate-400">
-            {people.length} people · {metCount} met in person
+          <p className="mt-3 text-xs uppercase tracking-widest text-dp-comment">
+            {people.length} {people.length === 1 ? "person" : "people"} · {metCount} met in person
           </p>
         </header>
-        <div className="pointer-events-none absolute bottom-4 left-5 z-10 flex gap-4 text-xs text-slate-400">
-          <span className="flex items-center gap-1.5">
-            <span className="inline-block h-0.5 w-5 bg-sky-300" /> met in person
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="inline-block w-5 border-t border-dashed border-slate-500" /> shared interests
-          </span>
+
+        <div className="pointer-events-none absolute bottom-4 left-5 z-10 flex max-w-[70%] flex-wrap gap-x-4 gap-y-1 text-xs text-dp-comment">
+          <Legend color="var(--color-dp-purple)" dot label="Person" />
+          {(Object.keys(KIND_LABEL) as TopicKind[]).map((k) => (
+            <Legend key={k} color={KIND_COLOR[k]} label={KIND_LABEL[k]} ring />
+          ))}
+          <Legend color="var(--color-dp-yellow)" line label="Met in person" />
         </div>
+
         {!loading && people.length === 0 && (
-          <div className="absolute inset-0 grid place-items-center text-slate-400">Be the first node on the graph →</div>
+          <div className="absolute inset-0 grid place-items-center text-dp-comment">Be the first one on the graph.</div>
         )}
-        <Graph
-          people={people}
-          connections={connections}
-          meId={meId}
-          selectedId={selectedId}
-          onSelect={setSelectedId}
-        />
+
+        <Graph people={people} connections={connections} meId={meId} selectedId={selectedId} onSelect={setSelectedId} />
+        <JoinQR />
       </section>
 
-      <aside className="w-full shrink-0 overflow-y-auto border-t border-white/10 bg-slate-950/80 p-5 backdrop-blur md:w-[380px] md:border-l md:border-t-0">
-        {selected ? (
+      <aside className="w-full shrink-0 overflow-y-auto border-t border-dp-comment/30 bg-dp-bg p-5 md:w-[400px] md:border-l md:border-t-0">
+        {selectedPerson ? (
           <PersonCard
-            person={selected}
+            person={selectedPerson}
+            topics={topicsById.get(selectedPerson.id) ?? []}
+            shared={me && selectedPerson.id !== me.id ? sharedWithMe(selectedPerson) : []}
             me={me}
-            met={metIds.has(selected.id)}
-            onMet={() => markMet(selected.id)}
+            met={metIds.has(selectedPerson.id)}
+            onMet={() => markMet(selectedPerson.id)}
             onClose={() => setSelectedId(null)}
           />
+        ) : selectedTopic ? (
+          <TopicCard topic={selectedTopic.topic} people={selectedTopic.people} meId={meId} onPick={setSelectedId} onClose={() => setSelectedId(null)} />
         ) : me ? (
           <MePanel me={me} suggestions={suggestions} metCount={metIds.size} onPick={setSelectedId} />
         ) : (
@@ -142,103 +150,32 @@ export default function MeetGraph() {
   );
 }
 
-function Chip({ label, active, onClick }: { label: string; active?: boolean; onClick?: () => void }) {
+function Legend({ color, label, dot, ring, line }: { color: string; label: string; dot?: boolean; ring?: boolean; line?: boolean }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`rounded-full border px-3 py-1 text-sm transition ${
-        active ? "border-transparent text-slate-950" : "border-white/15 text-slate-300 hover:border-white/40"
-      }`}
-      style={active ? { background: colorFor(label) } : undefined}
-    >
+    <span className="flex items-center gap-1.5">
+      {dot && <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: color }} />}
+      {ring && <span className="inline-block h-2.5 w-2.5 rounded-full border-2" style={{ borderColor: color }} />}
+      {line && <span className="inline-block h-0.5 w-4" style={{ background: color }} />}
       {label}
+    </span>
+  );
+}
+
+function BackButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button onClick={onClick} className="text-sm text-dp-comment hover:text-dp-fg">
+      ← Back
     </button>
   );
 }
 
-function JoinForm({ onJoined }: { onJoined: (p: Participant) => void }) {
-  const [name, setName] = useState("");
-  const [role, setRole] = useState("");
-  const [lookingFor, setLookingFor] = useState("");
-  const [interests, setInterests] = useState<string[]>([]);
-  const [custom, setCustom] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-
-  const toggle = (i: string) =>
-    setInterests((prev) => (prev.some((x) => norm(x) === norm(i)) ? prev.filter((x) => norm(x) !== norm(i)) : [...prev, i]));
-
-  const addCustom = () => {
-    const v = custom.trim();
-    if (v && !interests.some((x) => norm(x) === norm(v))) setInterests((p) => [...p, v.slice(0, 24)]);
-    setCustom("");
-  };
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim() || interests.length === 0) {
-      setErr("Add your name and at least one interest.");
-      return;
-    }
-    setBusy(true);
-    setErr(null);
-    const { data, error } = await supabase
-      .from("participants")
-      .insert({
-        name: name.trim().slice(0, 60),
-        role: role.trim().slice(0, 80) || null,
-        looking_for: lookingFor.trim().slice(0, 120) || null,
-        interests,
-      })
-      .select()
-      .single();
-    setBusy(false);
-    if (error || !data) setErr(error?.message ?? "Something went wrong");
-    else onJoined(data);
-  };
-
-  const all = [...SUGGESTED, ...interests.filter((i) => !SUGGESTED.some((s) => norm(s) === norm(i)))];
-
+function TopicList({ topics }: { topics: Topic[] }) {
   return (
-    <form onSubmit={submit} className="space-y-4">
-      <div>
-        <h2 className="text-xl font-semibold text-white">Join the graph</h2>
-        <p className="text-sm text-slate-400">Takes 20 seconds. Then see who shares your interests.</p>
-      </div>
-      <input className="input" placeholder="Your name *" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
-      <input className="input" placeholder="What you do (e.g. Founder @ Acme)" value={role} onChange={(e) => setRole(e.target.value)} maxLength={80} />
-      <div>
-        <p className="mb-2 text-sm text-slate-300">Interests *</p>
-        <div className="flex flex-wrap gap-2">
-          {all.map((i) => (
-            <Chip key={i} label={i} active={interests.some((x) => norm(x) === norm(i))} onClick={() => toggle(i)} />
-          ))}
-        </div>
-        <div className="mt-2 flex gap-2">
-          <input
-            className="input"
-            placeholder="Add your own…"
-            value={custom}
-            onChange={(e) => setCustom(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                addCustom();
-              }
-            }}
-          />
-          <button type="button" onClick={addCustom} className="rounded-lg border border-white/15 px-3 text-sm text-slate-300 hover:border-white/40">
-            Add
-          </button>
-        </div>
-      </div>
-      <input className="input" placeholder="Looking for… (cofounder, hires, feedback)" value={lookingFor} onChange={(e) => setLookingFor(e.target.value)} maxLength={120} />
-      {err && <p className="text-sm text-rose-400">{err}</p>}
-      <button disabled={busy} className="w-full rounded-lg bg-sky-300 py-2.5 font-semibold text-slate-950 transition hover:bg-sky-200 disabled:opacity-50">
-        {busy ? "Joining…" : "Add me to the graph"}
-      </button>
-    </form>
+    <div className="flex flex-wrap gap-1.5">
+      {topics.map((t) => (
+        <TopicTag key={t.key} kind={t.kind} label={t.label} />
+      ))}
+    </div>
   );
 }
 
@@ -249,92 +186,154 @@ function MePanel({
   onPick,
 }: {
   me: Participant;
-  suggestions: { p: Participant; shared: string[] }[];
+  suggestions: { p: Participant; shared: Topic[] }[];
   metCount: number;
   onPick: (id: string) => void;
 }) {
   return (
     <div className="space-y-5">
       <div>
-        <p className="text-xs uppercase tracking-widest text-slate-400">You're on the graph</p>
-        <h2 className="text-xl font-semibold text-white">{me.name}</h2>
-        <p className="text-sm text-slate-400">You've met {metCount} {metCount === 1 ? "person" : "people"} so far.</p>
+        <p className="text-xs uppercase tracking-widest text-dp-comment">You’re on the graph</p>
+        <h2 className="text-xl font-semibold text-dp-purple">{me.name}</h2>
+        <p className="text-sm text-dp-comment">
+          You’ve met {metCount} {metCount === 1 ? "person" : "people"} so far.{" "}
+          <button onClick={() => onPick(me.id)} className="text-dp-cyan hover:text-dp-pink">
+            View your profile
+          </button>
+        </p>
       </div>
       <div>
-        <h3 className="mb-2 font-medium text-white">People you should meet</h3>
+        <h3 className="mb-2 font-medium text-dp-fg">People you should meet</h3>
         {suggestions.length === 0 ? (
-          <p className="text-sm text-slate-400">No matches yet. As more people join, they'll show up here.</p>
+          <p className="text-sm text-dp-comment">No overlaps yet. As more people join, your matches show up here.</p>
         ) : (
           <ul className="space-y-2">
             {suggestions.map(({ p, shared }) => (
               <li key={p.id}>
-                <button
-                  onClick={() => onPick(p.id)}
-                  className="w-full rounded-lg border border-white/10 p-3 text-left transition hover:border-sky-300/60"
-                >
-                  <p className="font-medium text-white">{p.name}</p>
-                  {p.role && <p className="text-sm text-slate-400">{p.role}</p>}
-                  <p className="mt-1 text-xs text-sky-300">Shared: {shared.join(", ")}</p>
+                <button onClick={() => onPick(p.id)} className="w-full rounded-lg bg-dp-selection p-3 text-left transition hover:ring-2 hover:ring-dp-purple">
+                  <p className="font-medium text-dp-fg">{p.name}</p>
+                  {p.role && <p className="text-sm text-dp-comment">{p.role}</p>}
+                  <div className="mt-2">
+                    <TopicList topics={shared} />
+                  </div>
                 </button>
               </li>
             ))}
           </ul>
         )}
       </div>
-      <p className="text-sm text-slate-500">Tap anyone on the graph. Once you've talked, tap "We met" to draw a live connection.</p>
+      <p className="text-sm text-dp-comment">Tap anyone or any topic on the graph. After you’ve talked, tap “We met” to draw a live link.</p>
     </div>
   );
 }
 
 function PersonCard({
   person,
+  topics,
+  shared,
   me,
   met,
   onMet,
   onClose,
 }: {
   person: Participant;
+  topics: Topic[];
+  shared: Topic[];
   me: Participant | null;
   met: boolean;
   onMet: () => void;
   onClose: () => void;
 }) {
   const isMe = me?.id === person.id;
-  const mine = new Set((me?.interests ?? []).map(norm));
   return (
     <div className="space-y-4">
-      <button onClick={onClose} className="text-sm text-slate-400 hover:text-white">
-        ← Back
-      </button>
+      <BackButton onClick={onClose} />
       <div>
-        <h2 className="text-2xl font-semibold text-white">
-          {person.name} {isMe && <span className="text-base text-slate-400">(you)</span>}
+        <h2 className="text-2xl font-semibold text-dp-purple">
+          {person.name} {isMe && <span className="text-base font-normal text-dp-comment">(you)</span>}
         </h2>
-        {person.role && <p className="text-slate-300">{person.role}</p>}
+        {person.role && <p className="text-dp-fg">{person.role}</p>}
       </div>
-      <div className="flex flex-wrap gap-2">
-        {person.interests.map((i) => (
-          <Chip key={i} label={i} active={isMe || mine.has(norm(i))} />
-        ))}
-      </div>
-      {person.looking_for && (
-        <p className="text-sm text-slate-300">
-          <span className="text-slate-500">Looking for: </span>
-          {person.looking_for}
+
+      {shared.length > 0 && (
+        <div className="rounded-lg bg-dp-selection p-3">
+          <p className="mb-2 text-sm font-medium text-dp-yellow">You both share {shared.length === 1 ? "this" : `these ${shared.length}`}. Start here:</p>
+          <TopicList topics={shared} />
+        </div>
+      )}
+
+      {topics.length > 0 && <TopicList topics={topics} />}
+
+      {person.working_on && (
+        <p className="text-sm">
+          <span className="text-dp-comment">Building: </span>
+          <span className="text-dp-fg">{person.working_on}</span>
         </p>
       )}
+      {person.keyboard && (
+        <p className="text-sm">
+          <span className="text-dp-comment">Mechanical keyboard: </span>
+          <span className="text-dp-fg">{person.keyboard === "must-have" ? "Must-have ⌨️" : "Meh"}</span>
+        </p>
+      )}
+      {person.linkedin && (
+        <a href={person.linkedin} target="_blank" rel="noopener noreferrer" className="inline-block text-sm text-dp-cyan hover:text-dp-pink">
+          LinkedIn profile ↗
+        </a>
+      )}
+
       {!isMe &&
         (me ? (
           <button
             onClick={onMet}
             disabled={met}
-            className="w-full rounded-lg bg-sky-300 py-2.5 font-semibold text-slate-950 transition hover:bg-sky-200 disabled:bg-emerald-400/90"
+            className="w-full rounded-lg bg-dp-purple py-3 font-semibold text-dp-bg transition hover:brightness-110 disabled:bg-dp-green"
           >
             {met ? "✓ You've met" : "🤝 We met"}
           </button>
         ) : (
-          <p className="text-sm text-slate-400">Join the graph to connect with {person.name}.</p>
+          <p className="text-sm text-dp-comment">Join the graph to connect with {person.name}.</p>
         ))}
+    </div>
+  );
+}
+
+function TopicCard({
+  topic,
+  people,
+  meId,
+  onPick,
+  onClose,
+}: {
+  topic: Topic;
+  people: Participant[];
+  meId: string | null;
+  onPick: (id: string) => void;
+  onClose: () => void;
+}) {
+  return (
+    <div className="space-y-4">
+      <BackButton onClick={onClose} />
+      <div>
+        <p className="text-xs uppercase tracking-widest" style={{ color: KIND_COLOR[topic.kind] }}>
+          {KIND_LABEL[topic.kind]}
+        </p>
+        <h2 className="text-2xl font-semibold text-dp-fg">{topic.label}</h2>
+        <p className="text-sm text-dp-comment">
+          {people.length} {people.length === 1 ? "person" : "people"}
+        </p>
+      </div>
+      <ul className="space-y-2">
+        {people.map((p) => (
+          <li key={p.id}>
+            <button onClick={() => onPick(p.id)} className="w-full rounded-lg bg-dp-selection p-3 text-left transition hover:ring-2 hover:ring-dp-purple">
+              <span className="font-medium text-dp-fg">{p.name}</span>
+              {p.id === meId && <span className="text-dp-comment"> (you)</span>}
+              {p.role && <p className="text-sm text-dp-comment">{p.role}</p>}
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

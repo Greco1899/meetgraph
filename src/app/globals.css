@@ -1,26 +1,48 @@
 @import "tailwindcss";
 
+/* Dracula PRO (Base). Required palette: see PRODUCT.md. */
 @theme inline {
   --font-sans: var(--font-geist-sans);
+  --color-dp-bg: #22212c;
+  --color-dp-fg: #f8f8f2;
+  --color-dp-comment: #7970a9;
+  --color-dp-selection: #454158;
+  --color-dp-cyan: #80ffea;
+  --color-dp-green: #8aff80;
+  --color-dp-orange: #ffca80;
+  --color-dp-pink: #ff80bf;
+  --color-dp-purple: #9580ff;
+  --color-dp-red: #ff9580;
+  --color-dp-yellow: #ffff80;
 }
 
 body {
-  background: #070b17;
-  color: #e5e7eb;
+  background: var(--color-dp-bg);
+  color: var(--color-dp-fg);
+}
+
+::selection {
+  background: var(--color-dp-selection);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-dp-purple);
+  outline-offset: 2px;
 }
 
 @utility input {
   width: 100%;
   border-radius: 0.5rem;
-  border: 1px solid rgb(255 255 255 / 0.12);
-  background: rgb(255 255 255 / 0.04);
-  padding: 0.6rem 0.75rem;
-  color: white;
+  border: 1px solid rgb(121 112 169 / 0.4);
+  background: var(--color-dp-selection);
+  padding: 0.65rem 0.75rem;
+  color: var(--color-dp-fg);
+  font-size: 1rem; /* ≥16px stops iOS zoom on focus */
   outline: none;
   &:focus {
-    border-color: #7dd3fc;
+    border-color: var(--color-dp-purple);
   }
   &::placeholder {
-    color: #64748b;
+    color: var(--color-dp-comment);
   }
 }
