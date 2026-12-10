@@ -16,6 +16,10 @@
   --color-dp-yellow: #ffff80;
 }
 
+:root {
+  color-scheme: dark;
+}
+
 body {
   background: var(--color-dp-bg);
   color: var(--color-dp-fg);

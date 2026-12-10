@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
 import "./globals.css";
 
@@ -9,6 +9,9 @@ export const metadata: Metadata = {
   description:
     "Add your name and interests, and watch the room's network graph grow live. MeetGraph shows who shares your interests and who you've already met.",
 };
+
+// The page is dark by design. Saying so stops browser auto-dark modes from repainting it (and the QR code).
+export const viewport: Viewport = { colorScheme: "dark", themeColor: "#22212C" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

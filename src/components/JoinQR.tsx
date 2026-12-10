@@ -1,12 +1,14 @@
 "use client";
 
-import { QRCodeSVG } from "qrcode.react";
+import { QRCodeCanvas } from "qrcode.react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { DP } from "./colors";
 
 const noop = () => () => {};
 
 // "Scan to join" code for the big screen. Points at whatever host is serving the page.
+// Drawn on a canvas with its own light quiet zone: browser dark modes and dark-reader
+// extensions repaint light CSS backgrounds (which made the code unscannable) but leave canvases alone.
 export default function JoinQR() {
   const url = useSyncExternalStore(noop, () => window.location.origin, () => null);
   const [big, setBig] = useState(false);
@@ -28,9 +30,7 @@ export default function JoinQR() {
         className="absolute bottom-4 right-4 z-10 hidden flex-col items-center gap-1.5 rounded-xl bg-dp-selection p-3 transition hover:ring-2 hover:ring-dp-purple md:flex"
         aria-label="Show join QR code full screen"
       >
-        <div className="rounded-md bg-dp-fg p-2">
-          <QRCodeSVG value={url} size={112} bgColor={DP.fg} fgColor={DP.bg} />
-        </div>
+        <QRCodeCanvas value={url} size={128} marginSize={2} bgColor={DP.fg} fgColor={DP.bg} className="rounded-md" />
         <span className="text-xs font-medium text-dp-fg">Scan to join</span>
       </button>
 
@@ -42,9 +42,14 @@ export default function JoinQR() {
           className="fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center gap-6 bg-dp-bg/95 p-8"
         >
           <h2 className="text-4xl font-semibold text-dp-purple md:text-6xl">Scan to join MeetGraph</h2>
-          <div className="rounded-2xl bg-dp-fg p-6">
-            <QRCodeSVG value={url} size={420} bgColor={DP.fg} fgColor={DP.bg} className="h-auto max-h-[60vh] w-auto max-w-[80vw]" />
-          </div>
+          <QRCodeCanvas
+            value={url}
+            size={480}
+            marginSize={3}
+            bgColor={DP.fg}
+            fgColor={DP.bg}
+            className="aspect-square h-auto max-h-[60vh] w-auto max-w-[80vw] rounded-2xl"
+          />
           <p className="text-2xl text-dp-fg md:text-3xl">{host}</p>
           <p className="text-sm text-dp-comment">Click anywhere or press Esc to close</p>
         </div>
