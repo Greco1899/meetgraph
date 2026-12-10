@@ -11,7 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **The submitted preview is fixed** (page `<title>`, meta description, `src/app/icon.svg`, and a video of the home page). Don't break the home page or the metadata in `src/app/layout.tsx`.
 - Shipping beats ambition. A small feature that works beats a big one that's broken. Keep `main` deployable at all times.
 
-Live: https://meetgraph.vercel.app · Repo: `Greco1899/russell-supabase` (public: never commit secrets).
+Live: https://meetgraph.vercel.app · Repo: `Greco1899/meetgraph` (public: never commit secrets; moved from `Greco1899/russell-supabase`).
 
 ## Commands
 
