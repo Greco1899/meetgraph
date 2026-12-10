@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import ForceGraph2D from "react-force-graph-2d";
+import ForceGraph2D, { type ForceGraphMethods } from "react-force-graph-2d";
 import type { Connection, Participant } from "@/lib/supabase";
 import { participantTopics, topicNodeId, type TopicKind } from "@/lib/topics";
 import { DP, KIND_COLOR, ME_COLOR, MET_COLOR, PERSON_COLOR } from "./colors";
@@ -35,6 +35,7 @@ export default function Graph({
   onSelect: (id: string | null) => void;
 }) {
   const wrap = useRef<HTMLDivElement>(null);
+  const fg = useRef<ForceGraphMethods | undefined>(undefined);
   const [size, setSize] = useState({ w: 800, h: 600 });
 
   useEffect(() => {
@@ -97,14 +98,25 @@ export default function Graph({
     return { nodes, links };
   }, [people, connections, nodeCache]);
 
+  // Spread the room out so labels have space; the defaults pack 20+ people into a knot.
+  useEffect(() => {
+    const g = fg.current;
+    if (!g) return;
+    g.d3Force("charge")?.strength?.(-140);
+    g.d3Force("link")?.distance?.(45);
+    g.d3ReheatSimulation();
+  }, [data]);
+
   return (
     <div ref={wrap} className="absolute inset-0">
       <ForceGraph2D
         width={size.w}
         height={size.h}
+        ref={fg}
         graphData={data}
         backgroundColor="rgba(0,0,0,0)"
         cooldownTicks={150}
+        onEngineStop={() => fg.current?.zoomToFit(600, Math.min(size.w, size.h) * 0.12)}
         linkColor={(l) => {
           const { kind: k, demo } = l as GLink;
           if (k === "met") return demo ? `${MET_COLOR}66` : MET_COLOR;
