@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">MeetGraph</title>
+  <circle cx="64" cy="64" r="64" fill="#22212C"/>
+  <g stroke="#9580FF" stroke-width="7">
+    <path d="M33 89V42l31 28 31-28v47" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <g fill="#22212C">
+      <circle cx="33" cy="42" r="7"/>
+      <circle cx="95" cy="42" r="7"/>
+    </g>
+  </g>
+  <circle cx="64" cy="70" r="10" fill="#FF80BF"/>
+</svg>
