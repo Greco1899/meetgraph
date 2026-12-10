@@ -4,8 +4,9 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { DEMO_CONNECTIONS, DEMO_PEOPLE, DEMO_UNTIL } from "@/lib/demo";
 import { supabase, type Connection, type Participant } from "@/lib/supabase";
-import { KIND_LABEL, participantTopics, topicNodeId, type Topic, type TopicKind } from "@/lib/topics";
-import { KIND_COLOR } from "./colors";
+import { isLinkTopic, KIND_LABEL, participantTopics, topicNodeId, type Topic, type TopicKind } from "@/lib/topics";
+import { DP, KIND_COLOR } from "./colors";
+import { KIND_SHAPE, svgPath, type Shape } from "./shapes";
 import JoinForm, { TopicTag } from "./JoinForm";
 import JoinQR from "./JoinQR";
 
@@ -56,7 +57,7 @@ export default function MeetGraph() {
 
   const topicsById = useMemo(() => new Map(people.map((p) => [p.id, participantTopics(p)])), [people]);
   const me = people.find((p) => p.id === meId) ?? null;
-  const myKeys = useMemo(() => new Set((meId ? topicsById.get(meId) : [])?.map((t) => t.key)), [topicsById, meId]);
+  const myKeys = useMemo(() => new Set((meId ? topicsById.get(meId) : [])?.filter(isLinkTopic).map((t) => t.key)), [topicsById, meId]);
 
   const selectedPerson = people.find((p) => p.id === selectedId) ?? null;
   const selectedTopic = useMemo(() => {
@@ -119,13 +120,21 @@ export default function MeetGraph() {
           </p>
         </header>
 
-        <div className="pointer-events-none absolute bottom-4 left-5 z-10 flex max-w-[70%] flex-wrap gap-x-4 gap-y-1 text-xs text-dp-comment">
-          <Legend color="var(--color-dp-purple)" dot label="Person" />
-          {showDemo && <Legend color="var(--color-dp-comment)" square label="Demo profile" />}
-          {(Object.keys(KIND_LABEL) as TopicKind[]).map((k) => (
-            <Legend key={k} color={KIND_COLOR[k]} label={KIND_LABEL[k]} triangle />
-          ))}
-          <Legend color="var(--color-dp-yellow)" line label="Met in person" />
+        <div className="pointer-events-none absolute bottom-4 left-5 z-10 flex max-w-[calc(100%-2.5rem)] flex-wrap items-center gap-x-3 gap-y-1 text-[11px] md:max-w-[calc(100%-12rem)] md:gap-x-5 md:gap-y-1.5 md:text-xs text-dp-fg/85 lg:text-sm min-[1600px]:text-base">
+          <LegendGroup>
+            <Legend shape="circle" color={DP.purple} label="Person" />
+            {showDemo && <Legend shape="circle" color={DP.purple} hollow label="Demo person" />}
+          </LegendGroup>
+          <LegendGroup>
+            {(Object.keys(KIND_LABEL) as TopicKind[]).map((k) => (
+              <Legend key={k} shape={KIND_SHAPE[k]} color={KIND_COLOR[k]} label={KIND_LABEL[k]} />
+            ))}
+          </LegendGroup>
+          <LegendGroup>
+            <Legend line color={DP.yellow} label="Met in person" />
+            {showDemo && <span className="hidden md:contents"><Legend line dashed color={DP.yellow} label="Demo link" /></span>}
+          </LegendGroup>
+          <span className="hidden text-dp-fg/60 md:inline">Bigger shape = more people</span>
         </div>
 
         {!loading && people.length === 0 && (
@@ -159,29 +168,41 @@ export default function MeetGraph() {
   );
 }
 
+function LegendGroup({ children }: { children: React.ReactNode }) {
+  return <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1 md:gap-x-3">{children}</span>;
+}
+
+// Glyphs come from the same shape geometry as the canvas, so the legend always matches the graph.
 function Legend({
   color,
   label,
-  dot,
-  triangle,
-  square,
+  shape,
+  hollow,
   line,
+  dashed,
 }: {
   color: string;
   label: string;
-  dot?: boolean;
-  triangle?: boolean;
-  square?: boolean;
+  shape?: Shape;
+  hollow?: boolean;
   line?: boolean;
+  dashed?: boolean;
 }) {
   return (
-    <span className="flex items-center gap-1.5">
-      {dot && <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: color }} />}
-      {triangle && (
-        <span className="inline-block h-2.5 w-3" style={{ background: color, clipPath: "polygon(50% 0, 100% 100%, 0 100%)" }} />
-      )}
-      {square && <span className="inline-block h-2.5 w-2.5" style={{ background: color }} />}
-      {line && <span className="inline-block h-0.5 w-4" style={{ background: color }} />}
+    <span className="flex items-center gap-1 whitespace-nowrap md:gap-1.5">
+      <svg viewBox="0 0 16 16" className="h-[1.1em] w-[1.1em] shrink-0" aria-hidden>
+        {line ? (
+          <line x1="1" y1="8" x2="15" y2="8" stroke={color} strokeWidth="2.5" strokeDasharray={dashed ? "3 2.5" : undefined} opacity={dashed ? 0.6 : 1} />
+        ) : (
+          <path
+            d={svgPath(shape ?? "circle", 8, 8, 5.5)}
+            fill={hollow ? "none" : color}
+            stroke={hollow ? color : "none"}
+            strokeWidth="1.4"
+            strokeDasharray={hollow ? "2.5 1.8" : undefined}
+          />
+        )}
+      </svg>
       {label}
     </span>
   );
