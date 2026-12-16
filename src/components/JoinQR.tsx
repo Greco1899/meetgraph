@@ -2,15 +2,17 @@
 
 import { QRCodeCanvas } from "qrcode.react";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { eventPath } from "@/lib/links";
 import { DP } from "./colors";
 
 const noop = () => () => {};
 
-// "Scan to join" code for the big screen. Points at whatever host is serving the page.
+// "Scan to join" code for the big screen. Points at this event on whatever host is serving the page.
 // Drawn on a canvas with its own light quiet zone: browser dark modes and dark-reader
 // extensions repaint light CSS backgrounds (which made the code unscannable) but leave canvases alone.
-export default function JoinQR() {
-  const url = useSyncExternalStore(noop, () => window.location.origin, () => null);
+export default function JoinQR({ slug, eventName, alwaysShow }: { slug: string; eventName: string; alwaysShow?: boolean }) {
+  const origin = useSyncExternalStore(noop, () => window.location.origin, () => null);
+  const url = origin && origin + eventPath(slug);
   const [big, setBig] = useState(false);
 
   useEffect(() => {
@@ -27,7 +29,7 @@ export default function JoinQR() {
     <>
       <button
         onClick={() => setBig(true)}
-        className="absolute bottom-4 right-4 z-10 hidden flex-col items-center gap-1.5 rounded-xl bg-dp-selection p-3 transition hover:ring-2 hover:ring-dp-purple md:flex"
+        className={alwaysShow ? "flex flex-col items-center gap-1.5 self-start rounded-xl bg-dp-selection p-3 transition hover:ring-2 hover:ring-dp-purple" : "absolute bottom-4 right-4 z-10 hidden flex-col items-center gap-1.5 rounded-xl bg-dp-selection p-3 transition hover:ring-2 hover:ring-dp-purple md:flex"}
         aria-label="Show join QR code full screen"
       >
         <QRCodeCanvas value={url} size={128} marginSize={2} bgColor={DP.fg} fgColor={DP.bg} className="rounded-md" />
@@ -41,7 +43,7 @@ export default function JoinQR() {
           onClick={() => setBig(false)}
           className="fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center gap-6 bg-dp-bg/95 p-8"
         >
-          <h2 className="text-4xl font-semibold text-dp-purple md:text-6xl">Scan to join MeetGraph</h2>
+          <h2 className="text-center text-4xl font-semibold text-dp-purple md:text-6xl">Scan to join {eventName}</h2>
           <QRCodeCanvas
             value={url}
             size={480}
@@ -50,7 +52,7 @@ export default function JoinQR() {
             fgColor={DP.bg}
             className="aspect-square h-auto max-h-[60vh] w-auto max-w-[80vw] rounded-2xl"
           />
-          <p className="text-2xl text-dp-fg md:text-3xl">{host}</p>
+          <p className="break-all text-center text-2xl text-dp-fg md:text-3xl">{host}</p>
           <p className="text-sm text-dp-comment">Click anywhere or press Esc to close</p>
         </div>
       )}

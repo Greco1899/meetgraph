@@ -3,9 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import ForceGraph2D, { type ForceGraphMethods } from "react-force-graph-2d";
 import type { Connection, Participant } from "@/lib/supabase";
-import { isLinkTopic, participantTopics, topicNodeId, type TopicKind } from "@/lib/topics";
-import { DP, KIND_COLOR, MET_COLOR, PERSON_COLOR } from "./colors";
-import { KIND_SHAPE, tracePath } from "./shapes";
+import { topicNodeId, type Topic, type TopicKind } from "@/lib/topics";
+import { DP, MET_COLOR, PERSON_COLOR } from "./colors";
+import { FALLBACK_KIND, type Kinds } from "./kinds";
+import { tracePath } from "./shapes";
 
 // Hide one-person topics once the room is busy, so the big screen stays readable.
 const SINGLETON_TOPIC_LIMIT = 12;
@@ -34,17 +35,23 @@ const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 &
 
 export default function Graph({
   people,
+  topicsById,
+  kinds,
   connections,
   meId,
   selectedId,
   onSelect,
 }: {
   people: Participant[];
+  /** participantTopics() for each person, computed once by the parent. */
+  topicsById: Map<string, Topic[]>;
+  kinds: Kinds;
   connections: Connection[];
   meId: string | null;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
 }) {
+  const style = (kind?: TopicKind) => (kind && kinds[kind]) || FALLBACK_KIND;
   const wrap = useRef<HTMLDivElement>(null);
   const fg = useRef<ForceGraphMethods | undefined>(undefined);
   const [size, setSize] = useState({ w: 800, h: 600 });
@@ -69,8 +76,7 @@ export default function Graph({
 
     const topics = new Map<string, { kind: TopicKind; label: string; people: string[] }>();
     for (const p of people) {
-      for (const t of participantTopics(p)) {
-        if (!isLinkTopic(t)) continue;
+      for (const t of topicsById.get(p.id) ?? []) {
         const entry = topics.get(t.key) ?? { kind: t.kind, label: t.label, people: [] };
         entry.people.push(p.id);
         topics.set(t.key, entry);
@@ -109,7 +115,7 @@ export default function Graph({
 
     for (const p of people) nodes.push(node(p.id, { type: "person", label: p.name, count: degree.get(p.id) ?? 0, demo: p.demo }));
     return { nodes, links };
-  }, [people, connections, nodeCache]);
+  }, [people, topicsById, connections, nodeCache]);
 
   // Spread the room out so labels have space; the defaults pack 20+ people into a knot.
   useEffect(() => {
@@ -162,7 +168,7 @@ export default function Graph({
       ctx.strokeStyle = DP.bg;
       ctx.strokeText(text, n.x!, top);
       ctx.globalAlpha = n.demo ? 0.7 : 1;
-      ctx.fillStyle = isMe ? MET_COLOR : person ? DP.fg : KIND_COLOR[n.kind!];
+      ctx.fillStyle = isMe ? MET_COLOR : person ? DP.fg : style(n.kind).color;
       ctx.fillText(text, n.x!, top);
       ctx.globalAlpha = 1;
     }
@@ -181,7 +187,7 @@ export default function Graph({
         linkColor={(l) => {
           const { kind, demo, faint } = l as GLink;
           if (kind === "met") return demo ? `${MET_COLOR}80` : MET_COLOR;
-          return `${KIND_COLOR[kind]}${faint ? "1A" : demo ? "33" : "4D"}`;
+          return `${style(kind).color}${faint ? "1A" : demo ? "33" : "4D"}`;
         }}
         linkLineDash={(l) => {
           const { kind, demo } = l as GLink;
@@ -217,9 +223,9 @@ export default function Graph({
 
           if (n.type === "topic") {
             ctx.beginPath();
-            tracePath(ctx, KIND_SHAPE[n.kind!], x, y, r);
+            tracePath(ctx, style(n.kind).shape, x, y, r);
             ctx.globalAlpha = n.count < 2 ? 0.35 : 1;
-            ctx.fillStyle = KIND_COLOR[n.kind!];
+            ctx.fillStyle = style(n.kind).color;
             ctx.fill();
             ctx.globalAlpha = 1;
           } else if (n.demo) {
@@ -253,7 +259,7 @@ export default function Graph({
 
           if (isSel) {
             ctx.beginPath();
-            if (n.type === "topic") tracePath(ctx, KIND_SHAPE[n.kind!], x, y, r + 4 / scale);
+            if (n.type === "topic") tracePath(ctx, style(n.kind).shape, x, y, r + 4 / scale);
             else ctx.arc(x, y, r + 4 / scale, 0, 2 * Math.PI);
             ctx.lineWidth = 2 / scale;
             ctx.strokeStyle = DP.fg;

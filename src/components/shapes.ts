@@ -1,16 +1,6 @@
-import type { TopicKind } from "@/lib/topics";
-
 // Shape says what a node is; colour only reinforces it, so kinds stay distinct for colour-blind viewers.
-// Person = circle. Each topic kind has its own polygon. Demo people are hollow, dashed circles.
+// Person = circle. Each topic kind has its own polygon (see kinds.ts).
 export type Shape = "circle" | "square" | "diamond" | "triangle" | "hexagon" | "pentagon";
-
-export const KIND_SHAPE: Record<TopicKind, Shape> = {
-  works: "square",
-  uses: "diamond",
-  into: "triangle",
-  building: "hexagon",
-  from: "pentagon",
-};
 
 // Vertex angles (radians, 0 = up) per polygon, plus a factor that evens out visual weight against a circle.
 const POLYGONS: Record<Exclude<Shape, "circle">, { angles: number[]; scale: number }> = {

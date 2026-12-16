@@ -5,9 +5,9 @@ import "./globals.css";
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "MeetGraph: Who did you miss at the event?",
+  title: "MeetGraph · A live networking graph for your event",
   description:
-    "Find attendees who share your interests and start the conversation you missed.",
+    "Attendees scan a QR code, answer a few questions, and see who in the room they have in common with. Free, no sign-up.",
 };
 
 // The page is dark by design. Saying so stops browser auto-dark modes from repainting it (and the QR code).

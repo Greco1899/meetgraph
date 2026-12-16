@@ -1,5 +1,3 @@
-import type { TopicKind } from "@/lib/topics";
-
 // Dracula PRO (Base). Keep in sync with the tokens in globals.css.
 export const DP = {
   bg: "#22212C",
@@ -14,14 +12,6 @@ export const DP = {
   red: "#FF9580",
   yellow: "#FFFF80",
 } as const;
-
-export const KIND_COLOR: Record<TopicKind, string> = {
-  from: DP.red,
-  works: DP.orange,
-  uses: DP.pink,
-  into: DP.green,
-  building: DP.cyan,
-};
 
 export const PERSON_COLOR = DP.purple;
 export const ME_COLOR = DP.yellow;

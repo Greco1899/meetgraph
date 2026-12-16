@@ -1,42 +1,10 @@
 import type { Participant } from "./supabase";
+import { answersOf, norm, type Question } from "./questions";
 
-export type TopicKind = "from" | "uses" | "into" | "works" | "building";
+/** A topic node: the answer `label` to question `kind` (a question id). */
+export type TopicKind = string;
 export type Topic = { kind: TopicKind; label: string; key: string };
 
-export const KIND_LABEL: Record<TopicKind, string> = {
-  from: "From",
-  uses: "Uses",
-  into: "Into",
-  works: "Works as",
-  building: "Working on",
-};
-
-export const AGENTS = [
-  "OpenAI Dots",
-  "Claude Duet",
-  "Meta Muse",
-  "Grok Bot",
-  "Hermes Agent",
-  "OpenClaw",
-  "Built my own 🛠️",
-];
-export const AGENTS_NOT_YET = ["Curious but haven't tried", "Nope, not for me"];
-
-export const INTO_OPTIONS = [
-  "Coffee", "Bouldering", "Food hunting", "Music", "Games", "Photography", "Running", "Cycling",
-  "Reading", "Travel", "Cooking", "Football", "Anime", "Board games", "Pets",
-];
-// Quick picks for "Which country are you from?" (Singapore event); anything else is typed in.
-export const COUNTRY_OPTIONS: [flag: string, name: string][] = [
-  ["🇸🇬", "Singapore"], ["🇲🇾", "Malaysia"], ["🇮🇩", "Indonesia"], ["🇮🇳", "India"], ["🇨🇳", "China"],
-  ["🇵🇭", "Philippines"], ["🇻🇳", "Vietnam"], ["🇹🇭", "Thailand"], ["🇦🇺", "Australia"], ["🇺🇸", "USA"], ["🇬🇧", "UK"],
-];
-export const MAX_COUNTRY_CHARS = 40;
-export const MAX_INTO = 3;
-export const MAX_ROLE_WORDS = 5;
-export const MAX_BUILDING_CHARS = 60;
-
-export const norm = (s: string) => s.trim().toLowerCase();
 export const topicKey = (kind: TopicKind, label: string) => `${kind}:${norm(label)}`;
 
 // Role words → canonical "Works as" label.
@@ -111,34 +79,30 @@ export function suggestBuildingTopics(text: string): string[] {
   return found.slice(0, 4);
 }
 
-export function participantTopics(p: Participant): Topic[] {
+/** Topics a text answer suggests, before the person reviews them. */
+export function suggestTags(tagger: Question["tagger"], text: string): string[] {
+  if (tagger === "roles") return matchRoles(text);
+  if (tagger === "projects") return suggestBuildingTopics(text);
+  return [];
+}
+
+/** The one place a person becomes topics: every answer to a topic question, in question order. */
+export function participantTopics(p: Participant, questions: Question[]): Topic[] {
+  const answers = answersOf(p);
   const out: Topic[] = [];
   const seen = new Set<string>();
-  const add = (kind: TopicKind, labels: string[] | null | undefined) => {
+  for (const q of questions) {
+    if (!q.topic) continue;
+    const a = answers[q.id];
+    const labels = q.type === "text" ? a?.tags : a?.picks;
     for (const label of labels ?? []) {
-      const key = topicKey(kind, label);
+      const key = topicKey(q.id, label);
       if (!label.trim() || seen.has(key)) continue;
       seen.add(key);
-      out.push({ kind, label, key });
+      out.push({ kind: q.id, label, key });
     }
-  };
-  add("from", p.country ? [p.country] : []);
-  add("works", p.works_as);
-  add("uses", p.agents);
-  add("into", [...(p.into_topics ?? []), ...(p.interests ?? [])]);
-  add("building", p.working_on_topics);
+  }
   return out;
 }
 
-export function normalizeLinkedIn(raw: string): string | null | "invalid" {
-  const v = raw.trim();
-  if (!v) return null;
-  const m = v.match(/^(?:https?:\/\/)?(?:[a-z]{2,3}\.)?linkedin\.com\/in\/([^/?#\s]+)\/?(?:[?#].*)?$/i);
-  return m ? `https://www.linkedin.com/in/${m[1]}` : "invalid";
-}
-
 export const topicNodeId = (key: string) => `t:${key}`;
-
-// "Curious but haven't tried" / "Nope, not for me" describe not using an agent, so they never link people.
-// They still show on the person's own card.
-export const isLinkTopic = (t: Topic) => !(t.kind === "uses" && AGENTS_NOT_YET.includes(t.label));

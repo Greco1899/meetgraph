@@ -1,64 +1,98 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { DEMO_CONNECTIONS, DEMO_PEOPLE, DEMO_UNTIL } from "@/lib/demo";
-import { supabase, type Connection, type Participant } from "@/lib/supabase";
-import { isLinkTopic, KIND_LABEL, participantTopics, topicNodeId, type Topic, type TopicKind } from "@/lib/topics";
-import { DP, KIND_COLOR } from "./colors";
-import { KIND_SHAPE, svgPath, type Shape } from "./shapes";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { DEMO_CONNECTIONS, DEMO_UNTIL, demoPeople } from "@/lib/demo";
+import { saveMe, useMe } from "@/lib/identity";
+import { supabase, type Connection, type EventInfo, type Participant } from "@/lib/supabase";
+import { answersOf, questionsOf, safeHref, type Question } from "@/lib/questions";
+import { participantTopics, topicNodeId, type Topic } from "@/lib/topics";
+import { DP } from "./colors";
+import { FALLBACK_KIND, kindStyles, type Kinds } from "./kinds";
+import { svgPath, type Shape } from "./shapes";
 import JoinForm, { TopicTag } from "./JoinForm";
 import Link from "next/link";
 import JoinQR from "./JoinQR";
 
 const Graph = dynamic(() => import("./Graph"), { ssr: false });
 
-const ME_KEY = "meetgraph:me";
-const noop = () => () => {};
+/** The event's questions and how their topics look, for the cards below the graph. */
+const Form = createContext<{ questions: Question[]; kinds: Kinds }>({ questions: [], kinds: {} });
+const useForm = () => useContext(Form);
+const kindOf = (kinds: Kinds, kind: string) => kinds[kind] ?? FALLBACK_KIND;
 
-export default function MeetGraph() {
+/** The line under a name: the first short-answer question's answer ("Designer at a fintech"). */
+function subtitle(p: Participant, questions: Question[]) {
+  const a = answersOf(p);
+  for (const q of questions) if (q.type === "text" && a[q.id]?.text) return a[q.id].text;
+  return null;
+}
+
+const addRow = <T extends { id: string }>(prev: T[], row: T) => (prev.some((x) => x.id === row.id) ? prev : [...prev, row]);
+
+export default function MeetGraph({ event }: { event: EventInfo }) {
   const [livePeople, setPeople] = useState<Participant[]>([]);
   const [liveConnections, setConnections] = useState<Connection[]>([]);
-  const storedMeId = useSyncExternalStore(noop, () => localStorage.getItem(ME_KEY), () => null);
-  const [joinedId, setJoinedId] = useState<string | null>(null);
-  const meId = joinedId ?? storedMeId;
+  const myself = useMe(event.slug);
+  const meId = myself?.id ?? null;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  // The server sent the questions with the page; organiser edits arrive live.
+  const [questions, setQuestions] = useState<Question[]>(() => questionsOf(event));
 
   useEffect(() => {
+    let active = true;
     const load = async () => {
-      const [p, c] = await Promise.all([
-        supabase.from("participants").select("*").order("created_at"),
-        supabase.from("connections").select("*"),
+      const [e, p, c] = await Promise.all([
+        supabase.from("events").select("questions").eq("id", event.id).single<{ questions: Question[] | null }>(),
+        supabase.from("participants").select("*").eq("event_id", event.id).order("created_at"),
+        supabase.from("connections").select("*").eq("event_id", event.id),
       ]);
+      if (!active) return;
+      if (e.data) setQuestions(questionsOf(e.data));
       if (p.data) setPeople(p.data);
       if (c.data) setConnections(c.data);
       setLoading(false);
     };
     load();
 
+    const inEvent = `event_id=eq.${event.id}`;
+    // Deletes can't be filtered server-side and carry only the id; ids from other events simply match nothing.
     const channel = supabase
-      .channel("meetgraph")
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "participants" }, ({ new: row }) =>
-        setPeople((prev) => (prev.some((x) => x.id === row.id) ? prev : [...prev, row as Participant])),
+      .channel(`meetgraph:${event.id}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "participants", filter: inEvent }, ({ new: row }) =>
+        setPeople((prev) => addRow(prev, row as Participant)),
       )
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "connections" }, ({ new: row }) =>
-        setConnections((prev) => (prev.some((x) => x.id === row.id) ? prev : [...prev, row as Connection])),
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "connections", filter: inEvent }, ({ new: row }) =>
+        setConnections((prev) => addRow(prev, row as Connection)),
+      )
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "events", filter: `id=eq.${event.id}` }, ({ new: row }) =>
+        setQuestions(questionsOf(row as { questions: Question[] | null })),
+      )
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "participants" }, ({ old }) => {
+        setPeople((prev) => prev.filter((x) => x.id !== old.id));
+        setConnections((prev) => prev.filter((c) => c.source !== old.id && c.target !== old.id));
+      })
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "connections" }, ({ old }) =>
+        setConnections((prev) => prev.filter((x) => x.id !== old.id)),
       )
       .subscribe();
     return () => {
+      active = false;
       supabase.removeChannel(channel);
     };
-  }, []);
+  }, [event.id]);
 
   // Demo profiles fill the empty room at the start and drop out once enough real people join.
   const showDemo = !loading && livePeople.length < DEMO_UNTIL;
-  const people = useMemo(() => (showDemo ? [...livePeople, ...DEMO_PEOPLE] : livePeople), [showDemo, livePeople]);
+  const demo = useMemo(() => demoPeople(questions), [questions]);
+  const people = useMemo(() => (showDemo ? [...livePeople, ...demo] : livePeople), [showDemo, livePeople, demo]);
+  const kinds = useMemo(() => kindStyles(questions), [questions]);
   const connections = useMemo(() => (showDemo ? [...liveConnections, ...DEMO_CONNECTIONS] : liveConnections), [showDemo, liveConnections]);
 
-  const topicsById = useMemo(() => new Map(people.map((p) => [p.id, participantTopics(p)])), [people]);
+  const topicsById = useMemo(() => new Map(people.map((p) => [p.id, participantTopics(p, questions)])), [people, questions]);
   const me = people.find((p) => p.id === meId) ?? null;
-  const myKeys = useMemo(() => new Set((meId ? topicsById.get(meId) : [])?.filter(isLinkTopic).map((t) => t.key)), [topicsById, meId]);
+  const myKeys = useMemo(() => new Set((meId ? topicsById.get(meId) : [])?.map((t) => t.key)), [topicsById, meId]);
 
   const selectedPerson = people.find((p) => p.id === selectedId) ?? null;
   const selectedTopic = useMemo(() => {
@@ -89,37 +123,59 @@ export default function MeetGraph() {
       .slice(0, 5);
   }, [me, people, metIds, topicsById, myKeys]);
 
-  const onJoined = (p: Participant) => {
-    localStorage.setItem(ME_KEY, p.id);
-    setJoinedId(p.id);
-    setPeople((prev) => (prev.some((x) => x.id === p.id) ? prev : [...prev, p]));
+  const onJoined = (p: Participant, key: string) => {
+    saveMe(event.slug, { id: p.id, key });
+    setPeople((prev) => addRow(prev, p));
   };
+
+  /** Remove yourself: profile and links go for everyone, live. */
+  const leave = async () => {
+    if (!myself?.key) return false;
+    const { data, error } = await supabase.rpc("leave_event", { p_participant: myself.id, p_key: myself.key });
+    if (error || !data) return false;
+    setPeople((prev) => prev.filter((x) => x.id !== myself.id));
+    setConnections((prev) => prev.filter((c) => c.source !== myself.id && c.target !== myself.id));
+    saveMe(event.slug, null);
+    setSelectedId(null);
+    return true;
+  };
+
+  // Kinds that appear on the graph right now, so the legend never lists a shape you can't find.
+  const kindsShown = useMemo(() => {
+    const present = new Set<string>();
+    for (const ts of topicsById.values()) for (const t of ts) present.add(t.kind);
+    return Object.keys(kinds).filter((k) => present.has(k));
+  }, [topicsById, kinds]);
 
   const markMet = async (otherId: string) => {
     if (!meId || metIds.has(otherId) || otherId.startsWith("demo-")) return;
-    const { data, error } = await supabase.from("connections").insert({ source: meId, target: otherId }).select().single();
-    if (data) setConnections((prev) => (prev.some((x) => x.id === data.id) ? prev : [...prev, data]));
+    const { data, error } = await supabase
+      .from("connections")
+      .insert({ event_id: event.id, source: meId, target: otherId })
+      .select()
+      .single();
+    if (data) setConnections((prev) => addRow(prev, data));
     if (error) console.error(error);
   };
 
   const metCount = new Set(liveConnections.map((c) => [c.source, c.target].sort().join("|"))).size;
 
   return (
+    <Form.Provider value={{ questions, kinds }}>
     <main className="flex h-dvh flex-col md:flex-row">
       <section className="relative min-h-[50dvh] flex-1 overflow-hidden">
         <header className="pointer-events-none absolute left-0 top-0 z-10 p-5 md:p-7">
-          <h1 className="text-3xl font-semibold tracking-tight text-dp-fg md:text-4xl">
+          <Link href="/" className="pointer-events-auto text-sm font-semibold tracking-tight text-dp-fg/80 hover:text-dp-fg">
             Meet<span className="text-dp-purple">Graph</span>
-            <span className="block text-xl md:text-2xl">Who did you miss at the event?</span>
-          </h1>
+          </Link>
+          <h1 className="max-w-md text-3xl font-semibold tracking-tight text-dp-fg md:text-4xl">{event.name}</h1>
           <p className="mt-1 max-w-md text-sm text-dp-fg/80 md:text-base">
-            Find attendees who share your interests and start the conversation you missed.
+            See who’s here, what you have in common, and who to talk to next.
           </p>
           <p className="mt-3 text-xs uppercase tracking-widest text-dp-comment">
             {livePeople.length} {livePeople.length === 1 ? "person" : "people"} · {metCount} met in person
-            {showDemo && <span> · {DEMO_PEOPLE.length} demo profiles until {DEMO_UNTIL} people join</span>}
+            {showDemo && <span> · {demo.length} demo profiles until {DEMO_UNTIL} people join</span>}
           </p>
-          <Link href="/photos" className="pointer-events-auto mt-2 inline-block text-sm text-dp-cyan underline">Event photos</Link>
         </header>
 
         <div className="pointer-events-none absolute bottom-4 left-5 z-10 flex max-w-[calc(100%-2.5rem)] flex-wrap items-center gap-x-3 gap-y-1 text-[11px] md:max-w-[calc(100%-12rem)] md:gap-x-5 md:gap-y-1.5 md:text-xs text-dp-fg/85 lg:text-sm min-[1600px]:text-base">
@@ -128,8 +184,8 @@ export default function MeetGraph() {
             {showDemo && <Legend shape="circle" color={DP.purple} hollow label="Demo person" />}
           </LegendGroup>
           <LegendGroup>
-            {(Object.keys(KIND_LABEL) as TopicKind[]).map((k) => (
-              <Legend key={k} shape={KIND_SHAPE[k]} color={KIND_COLOR[k]} label={KIND_LABEL[k]} />
+            {kindsShown.map((k) => (
+              <Legend key={k} shape={kinds[k].shape} color={kinds[k].color} label={kinds[k].label} />
             ))}
           </LegendGroup>
           <LegendGroup>
@@ -143,8 +199,8 @@ export default function MeetGraph() {
           <div className="absolute inset-0 grid place-items-center text-dp-comment">Be the first one on the graph.</div>
         )}
 
-        <Graph people={people} connections={connections} meId={meId} selectedId={selectedId} onSelect={setSelectedId} />
-        <JoinQR />
+        <Graph people={people} topicsById={topicsById} kinds={kinds} connections={connections} meId={meId} selectedId={selectedId} onSelect={setSelectedId} />
+        <JoinQR slug={event.slug} eventName={event.name} />
       </section>
 
       <aside className="w-full shrink-0 overflow-y-auto border-t border-dp-comment/30 bg-dp-bg p-5 md:w-[400px] md:border-l md:border-t-0">
@@ -161,12 +217,13 @@ export default function MeetGraph() {
         ) : selectedTopic ? (
           <TopicCard topic={selectedTopic.topic} people={selectedTopic.people} meId={meId} onPick={setSelectedId} onClose={() => setSelectedId(null)} />
         ) : me ? (
-          <MePanel me={me} suggestions={suggestions} metCount={metIds.size} onPick={setSelectedId} />
+          <MePanel me={me} canLeave={!!myself?.key} onLeave={leave} suggestions={suggestions} metCount={metIds.size} onPick={setSelectedId} />
         ) : (
-          <JoinForm onJoined={onJoined} />
+          <JoinForm slug={event.slug} questions={questions} kinds={kinds} onJoined={onJoined} />
         )}
       </aside>
     </main>
+    </Form.Provider>
   );
 }
 
@@ -219,10 +276,11 @@ function BackButton({ onClick }: { onClick: () => void }) {
 }
 
 function TopicList({ topics }: { topics: Topic[] }) {
+  const { kinds } = useForm();
   return (
     <div className="flex flex-wrap gap-1.5">
       {topics.map((t) => (
-        <TopicTag key={t.key} kind={t.kind} label={t.label} />
+        <TopicTag key={t.key} kind={kindOf(kinds, t.kind)} label={t.label} />
       ))}
     </div>
   );
@@ -230,15 +288,20 @@ function TopicList({ topics }: { topics: Topic[] }) {
 
 function MePanel({
   me,
+  canLeave,
+  onLeave,
   suggestions,
   metCount,
   onPick,
 }: {
   me: Participant;
+  canLeave: boolean;
+  onLeave: () => Promise<boolean>;
   suggestions: { p: Participant; shared: Topic[] }[];
   metCount: number;
   onPick: (id: string) => void;
 }) {
+  const { questions } = useForm();
   return (
     <div className="space-y-5">
       <div>
@@ -261,7 +324,7 @@ function MePanel({
               <li key={p.id}>
                 <button onClick={() => onPick(p.id)} className="w-full rounded-lg bg-dp-selection p-3 text-left transition hover:ring-2 hover:ring-dp-purple">
                   <p className="font-medium text-dp-fg">{p.name}</p>
-                  {p.role && <p className="text-sm text-dp-comment">{p.role}</p>}
+                  {subtitle(p, questions) && <p className="text-sm text-dp-comment">{subtitle(p, questions)}</p>}
                   <div className="mt-2">
                     <TopicList topics={shared} />
                   </div>
@@ -272,6 +335,49 @@ function MePanel({
         )}
       </div>
       <p className="text-sm text-dp-comment">Tap anyone or any topic on the graph. After you’ve talked, tap “We met” to draw a live link.</p>
+      <LeaveEvent canLeave={canLeave} onLeave={onLeave} />
+    </div>
+  );
+}
+
+function LeaveEvent({ canLeave, onLeave }: { canLeave: boolean; onLeave: () => Promise<boolean> }) {
+  const [step, setStep] = useState<"idle" | "confirm" | "busy" | "failed">("idle");
+  if (!canLeave)
+    return (
+      <p className="border-t border-dp-selection pt-4 text-xs text-dp-comment">
+        Want your profile taken down? Ask the organiser: they can remove it.
+      </p>
+    );
+  return (
+    <div className="border-t border-dp-selection pt-4 text-sm">
+      {step === "idle" ? (
+        <button onClick={() => setStep("confirm")} className="text-dp-comment underline underline-offset-2 hover:text-dp-red">
+          Remove me from this graph
+        </button>
+      ) : (
+        <div className="space-y-2">
+          <p className="text-dp-fg">
+            {step === "failed"
+              ? "That didn’t work. Check your connection and try again."
+              : "Your profile and “We met” links disappear for everyone."}
+          </p>
+          <div className="flex gap-2">
+            <button
+              disabled={step === "busy"}
+              onClick={async () => {
+                setStep("busy");
+                if (!(await onLeave())) setStep("failed");
+              }}
+              className="h-11 rounded-lg bg-dp-red px-4 font-semibold text-dp-bg disabled:opacity-60"
+            >
+              {step === "busy" ? "Removing…" : "Remove me"}
+            </button>
+            <button onClick={() => setStep("idle")} className="h-11 rounded-lg px-3 text-dp-fg underline underline-offset-2">
+              Keep me
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -294,6 +400,15 @@ function PersonCard({
   onClose: () => void;
 }) {
   const isMe = me?.id === person.id;
+  const { questions } = useForm();
+  const sub = subtitle(person, questions);
+  const answers = answersOf(person);
+  // Text answers beyond the subtitle, and links, in question order; picks already show as topics.
+  const details = questions.filter((q) => q.type === "text" && answers[q.id]?.text && answers[q.id].text !== sub);
+  const links = questions.flatMap((q) => {
+    const href = q.type === "link" ? safeHref(answers[q.id]?.text) : null;
+    return href ? [{ q, href }] : [];
+  });
   return (
     <div className="space-y-4">
       <BackButton onClick={onClose} />
@@ -301,7 +416,7 @@ function PersonCard({
         <h2 className="text-2xl font-semibold text-dp-purple">
           {person.name} {isMe && <span className="text-base font-normal text-dp-comment">(you)</span>}
         </h2>
-        {person.role && <p className="text-dp-fg">{person.role}</p>}
+        {sub && <p className="text-dp-fg">{sub}</p>}
       </div>
 
       {person.demo && (
@@ -319,23 +434,17 @@ function PersonCard({
 
       {topics.length > 0 && <TopicList topics={topics} />}
 
-      {person.working_on && (
-        <p className="text-sm">
-          <span className="text-dp-comment">Building: </span>
-          <span className="text-dp-fg">{person.working_on}</span>
+      {details.map((q) => (
+        <p key={q.id} className="text-sm">
+          <span className="text-dp-comment">{q.label}: </span>
+          <span className="text-dp-fg">{answers[q.id].text}</span>
         </p>
-      )}
-      {person.keyboard && (
-        <p className="text-sm">
-          <span className="text-dp-comment">Mechanical keyboard: </span>
-          <span className="text-dp-fg">{person.keyboard === "must-have" ? "Must-have ⌨️" : "Meh"}</span>
-        </p>
-      )}
-      {person.linkedin && (
-        <a href={person.linkedin} target="_blank" rel="noopener noreferrer" className="inline-block text-sm text-dp-cyan hover:text-dp-pink">
-          LinkedIn profile ↗
+      ))}
+      {links.map(({ q, href }) => (
+        <a key={q.id} href={href} target="_blank" rel="noopener noreferrer nofollow" className="block text-sm text-dp-cyan hover:text-dp-pink">
+          {/linkedin\.com/.test(href) ? "LinkedIn profile" : q.label} ↗
         </a>
-      )}
+      ))}
 
       {!isMe &&
         !person.demo &&
@@ -367,12 +476,13 @@ function TopicCard({
   onPick: (id: string) => void;
   onClose: () => void;
 }) {
+  const { questions, kinds } = useForm();
   return (
     <div className="space-y-4">
       <BackButton onClick={onClose} />
       <div>
-        <p className="text-xs uppercase tracking-widest" style={{ color: KIND_COLOR[topic.kind] }}>
-          {KIND_LABEL[topic.kind]}
+        <p className="text-xs uppercase tracking-widest" style={{ color: kindOf(kinds, topic.kind).color }}>
+          {kindOf(kinds, topic.kind).label}
         </p>
         <h2 className="text-2xl font-semibold text-dp-fg">{topic.label}</h2>
         <p className="text-sm text-dp-comment">
@@ -386,7 +496,7 @@ function TopicCard({
               <span className="font-medium text-dp-fg">{p.name}</span>
               {p.id === meId && <span className="text-dp-comment"> (you)</span>}
               {p.demo && <span className="text-sm italic text-dp-comment"> · demo</span>}
-              {p.role && <p className="text-sm text-dp-comment">{p.role}</p>}
+              {subtitle(p, questions) && <p className="text-sm text-dp-comment">{subtitle(p, questions)}</p>}
             </button>
           </li>
         ))}

@@ -1,24 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
+import { newSecret } from "@/lib/identity";
+import { LIMITS, normalizeLink, norm, type Answer, type Answers, type Question } from "@/lib/questions";
 import { supabase, type Participant } from "@/lib/supabase";
-import {
-  AGENTS,
-  AGENTS_NOT_YET,
-  COUNTRY_OPTIONS,
-  MAX_COUNTRY_CHARS,
-  INTO_OPTIONS,
-  KIND_LABEL,
-  MAX_BUILDING_CHARS,
-  MAX_INTO,
-  MAX_ROLE_WORDS,
-  matchRoles,
-  norm,
-  normalizeLinkedIn,
-  suggestBuildingTopics,
-  type TopicKind,
-} from "@/lib/topics";
-import { KIND_COLOR } from "./colors";
+import { suggestTags } from "@/lib/topics";
+import type { KindStyle } from "./kinds";
 
 export function Chip({
   label,
@@ -51,10 +38,10 @@ export function Chip({
   );
 }
 
-export function TopicTag({ kind, label }: { kind: TopicKind; label: string }) {
+export function TopicTag({ kind, label }: { kind: KindStyle; label: string }) {
   return (
     <span className="inline-flex items-center gap-1 rounded-full bg-dp-selection px-2.5 py-1 text-xs">
-      <span style={{ color: KIND_COLOR[kind] }}>{KIND_LABEL[kind]}</span>
+      <span style={{ color: kind.color }}>{kind.label}</span>
       <span className="text-dp-fg">{label}</span>
     </span>
   );
@@ -75,203 +62,102 @@ function Q({ n, title, hint, children }: { n: number; title: string; hint?: stri
 
 const has = (list: string[], v: string) => list.some((x) => norm(x) === norm(v));
 
-export default function JoinForm({ onJoined }: { onJoined: (p: Participant) => void }) {
+/** The join form, built from the event's questions. Only the name is required. */
+export default function JoinForm({
+  slug,
+  questions,
+  kinds,
+  onJoined,
+}: {
+  slug: string;
+  questions: Question[];
+  kinds: Record<string, KindStyle>;
+  onJoined: (p: Participant, key: string) => void;
+}) {
   const [name, setName] = useState("");
-  const [country, setCountry] = useState("");
-  const [keyboard, setKeyboard] = useState<"must-have" | "meh" | null>(null);
-  const [agents, setAgents] = useState<string[]>([]);
-  const [into, setInto] = useState<string[]>([]);
-  const [custom, setCustom] = useState("");
-  const [role, setRole] = useState("");
-  const [building, setBuilding] = useState("");
-  const [dropped, setDropped] = useState<string[]>([]);
-  const [linkedin, setLinkedin] = useState("");
+  const [answers, setAnswers] = useState<Answers>({});
+  /** Suggested topics the person untapped, per text question. */
+  const [dropped, setDropped] = useState<Record<string, string[]>>({});
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  const worksAs = useMemo(() => matchRoles(role), [role]);
-  const suggested = useMemo(() => suggestBuildingTopics(building), [building]);
-  const buildingTopics = suggested.filter((t) => !has(dropped, t));
-  const roleWords = role.trim() ? role.trim().split(/\s+/).length : 0;
-  const intoFull = into.length >= MAX_INTO;
-  const linkedinValue = normalizeLinkedIn(linkedin);
-
-  const toggleAgent = (a: string) =>
-    setAgents((prev) => {
-      if (has(prev, a)) return prev.filter((x) => x !== a);
-      // "Not yet" answers are exclusive: picking one clears everything else, and vice versa.
-      if (AGENTS_NOT_YET.includes(a)) return [a];
-      return [...prev.filter((x) => !AGENTS_NOT_YET.includes(x)), a];
-    });
-
-  const toggleInto = (i: string) =>
-    setInto((prev) => (has(prev, i) ? prev.filter((x) => norm(x) !== norm(i)) : prev.length >= MAX_INTO ? prev : [...prev, i]));
-
-  const addCustom = () => {
-    const v = custom.trim().slice(0, 24);
-    if (v && !has(into, v) && !intoFull) setInto((p) => [...p, v]);
-    setCustom("");
-  };
-
-  const onRole = (v: string) => {
-    const words = v.trim().split(/\s+/).filter(Boolean);
-    if (words.length > MAX_ROLE_WORDS) return;
-    setRole(v);
-  };
+  const set = (id: string, a: Answer) => setAnswers((prev) => ({ ...prev, [id]: a }));
+  const tagsFor = (q: Question) =>
+    q.tagger && q.topic ? suggestTags(q.tagger, answers[q.id]?.text ?? "").filter((t) => !has(dropped[q.id] ?? [], t)) : [];
+  const badLink = questions.find((q) => q.type === "link" && normalizeLink(answers[q.id]?.text ?? "") === "invalid");
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return setErr("Tell people what to call you.");
-    if (linkedinValue === "invalid") return setErr("That LinkedIn link should look like linkedin.com/in/yourname.");
+    if (badLink) return setErr(`Check the link for “${badLink.prompt}”: it should be a web address.`);
+    // Keep only real answers, tidied: trimmed text, reviewed tags, normalised links.
+    const out: Answers = {};
+    for (const q of questions) {
+      const a = answers[q.id];
+      if (q.type === "text" && a?.text?.trim()) out[q.id] = { text: a.text.trim(), ...(q.tagger && q.topic ? { tags: tagsFor(q) } : {}) };
+      if (q.type === "link") {
+        const url = normalizeLink(a?.text ?? "");
+        if (url && url !== "invalid") out[q.id] = { text: url };
+      }
+      if ((q.type === "one" || q.type === "many") && a?.picks?.length) out[q.id] = { picks: a.picks };
+    }
     setBusy(true);
     setErr(null);
+    // The key lets this browser remove the profile later; only its hash is stored.
+    const key = newSecret();
     const { data, error } = await supabase
-      .from("participants")
-      .insert({
-        name: name.trim().slice(0, 60),
-        keyboard,
-        agents,
-        into_topics: into,
-        role: role.trim() || null,
-        works_as: worksAs,
-        working_on: building.trim() || null,
-        working_on_topics: buildingTopics,
-        linkedin: linkedinValue,
-        country: country.trim() || null,
-      })
-      .select()
-      .single();
+      .rpc("join_event", { p_slug: slug, p_name: name.trim().slice(0, 60), p_answers: out, p_key: key })
+      .single<Participant>();
     setBusy(false);
-    if (error || !data) setErr(error?.message ?? "Something went wrong. Try again.");
-    else onJoined(data);
+    if (error || !data) setErr("Couldn’t add you just now. Check your connection and try again.");
+    else onJoined(data, key);
   };
-
-  const customInto = into.filter((i) => !has(INTO_OPTIONS, i));
 
   return (
     <form onSubmit={submit} className="space-y-6 pb-6">
       <div>
         <h2 className="text-xl font-semibold text-dp-purple">Join the graph</h2>
-        <p className="text-sm text-dp-comment">Only your name is required. Every tap gives you more people to meet.</p>
+        <p className="text-sm text-dp-comment">Only your name is required. Every answer gives you more people to meet.</p>
       </div>
 
       <Q n={1} title="What should people call you?">
         <input className="input" placeholder="e.g. Wei Ling" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoComplete="given-name" required />
       </Q>
 
-      <Q n={2} title="What do you do?" hint={`${roleWords}/${MAX_ROLE_WORDS} words`}>
-        <input className="input" placeholder="e.g. Designer at a fintech" value={role} onChange={(e) => onRole(e.target.value)} maxLength={60} />
-        {worksAs.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {worksAs.map((w) => (
-              <TopicTag key={w} kind="works" label={w} />
-            ))}
-          </div>
-        )}
-      </Q>
+      {questions.map((q, i) => (
+        <Q key={q.id} n={i + 2} title={q.prompt} hint={q.type === "many" && q.max ? [q.hint, `${answers[q.id]?.picks?.length ?? 0}/${q.max} picked`].filter(Boolean).join(" · ") : q.hint}>
+          {q.type === "text" ? (
+            <TextQuestion
+              q={q}
+              color={kinds[q.id]?.color}
+              value={answers[q.id]?.text ?? ""}
+              onChange={(text) => set(q.id, { text })}
+              suggested={q.tagger && q.topic ? suggestTags(q.tagger, answers[q.id]?.text ?? "") : []}
+              dropped={dropped[q.id] ?? []}
+              onToggle={(t, on) => setDropped((d) => ({ ...d, [q.id]: on ? [...(d[q.id] ?? []), t] : (d[q.id] ?? []).filter((x) => norm(x) !== norm(t)) }))}
+            />
+          ) : q.type === "link" ? (
+            <>
+              <input
+                className="input"
+                placeholder="linkedin.com/in/yourname"
+                inputMode="url"
+                autoCapitalize="off"
+                autoCorrect="off"
+                value={answers[q.id]?.text ?? ""}
+                onChange={(e) => set(q.id, { text: e.target.value })}
+              />
+              {badLink?.id === q.id && (answers[q.id]?.text?.length ?? 0) > 8 && <p className="text-xs text-dp-red">That doesn’t look like a web address.</p>}
+            </>
+          ) : (
+            <PickQuestion q={q} color={kinds[q.id]?.color} picks={answers[q.id]?.picks ?? []} onChange={(picks) => set(q.id, { picks })} />
+          )}
+        </Q>
+      ))}
 
-      <Q n={3} title="Which country are you from?">
-        <div className="flex flex-wrap gap-2">
-          {COUNTRY_OPTIONS.map(([flag, c]) => {
-            const on = norm(country) === norm(c);
-            return <Chip key={c} label={`${flag} ${c}`} active={on} color={KIND_COLOR.from} onClick={() => setCountry(on ? "" : c)} />;
-          })}
-        </div>
-        <input
-          className="input"
-          placeholder="Somewhere else? Type it here"
-          maxLength={MAX_COUNTRY_CHARS}
-          autoComplete="country-name"
-          value={COUNTRY_OPTIONS.some(([, c]) => norm(c) === norm(country)) ? "" : country}
-          onChange={(e) => setCountry(e.target.value)}
-        />
-      </Q>
-
-      <Q n={4} title="Mechanical keyboard: must-have or meh?">
-        <div className="flex gap-2">
-          <Chip label="Must-have ⌨️" active={keyboard === "must-have"} onClick={() => setKeyboard(keyboard === "must-have" ? null : "must-have")} />
-          <Chip label="Meh" active={keyboard === "meh"} onClick={() => setKeyboard(keyboard === "meh" ? null : "meh")} />
-        </div>
-      </Q>
-
-      <Q n={5} title="Which AI agents do you use?" hint="Tap all that apply.">
-        <div className="flex flex-wrap gap-2">
-          {[...AGENTS, ...AGENTS_NOT_YET].map((a) => (
-            <Chip key={a} label={a} active={agents.includes(a)} color={KIND_COLOR.uses} onClick={() => toggleAgent(a)} />
-          ))}
-        </div>
-      </Q>
-
-      <Q n={6} title="Pick up to 3 things you're into outside tech." hint={`${into.length}/${MAX_INTO} picked`}>
-        <div className="flex flex-wrap gap-2">
-          {[...INTO_OPTIONS, ...customInto].map((i) => {
-            const on = has(into, i);
-            return <Chip key={i} label={i} active={on} disabled={!on && intoFull} color={KIND_COLOR.into} onClick={() => toggleInto(i)} />;
-          })}
-        </div>
-        <div className="flex gap-2">
-          <input
-            className="input"
-            placeholder={intoFull ? "3 picked. Untap one to add your own" : "Add your own…"}
-            value={custom}
-            disabled={intoFull}
-            maxLength={24}
-            onChange={(e) => setCustom(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                addCustom();
-              }
-            }}
-          />
-          <button type="button" onClick={addCustom} disabled={intoFull || !custom.trim()} className="rounded-lg border border-dp-comment/40 px-4 text-sm hover:border-dp-purple disabled:opacity-35">
-            Add
-          </button>
-        </div>
-      </Q>
-
-      <Q n={7} title="What are you building or tinkering with right now?">
-        <input
-          className="input"
-          placeholder="e.g. a plant sensor for my HDB corridor"
-          value={building}
-          maxLength={MAX_BUILDING_CHARS}
-          onChange={(e) => setBuilding(e.target.value)}
-        />
-        {suggested.length > 0 && (
-          <div>
-            <p className="mb-1.5 text-xs text-dp-comment">Suggested topics. Tap any you don’t want before saving.</p>
-            <div className="flex flex-wrap gap-2">
-              {suggested.map((t) => {
-                const on = !has(dropped, t);
-                return (
-                  <Chip
-                    key={t}
-                    label={on ? `Working on: ${t}` : t}
-                    active={on}
-                    color={KIND_COLOR.building}
-                    onClick={() => setDropped((d) => (on ? [...d, t] : d.filter((x) => norm(x) !== norm(t))))}
-                  />
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </Q>
-
-      <Q n={8} title="LinkedIn profile (optional)" hint="So people you missed can find you after the event. Only shown when someone opens your profile.">
-        <input
-          className="input"
-          placeholder="linkedin.com/in/yourname"
-          inputMode="url"
-          autoCapitalize="off"
-          autoCorrect="off"
-          value={linkedin}
-          onChange={(e) => setLinkedin(e.target.value)}
-        />
-        {linkedinValue === "invalid" && linkedin.length > 8 && <p className="text-xs text-dp-red">Use the format linkedin.com/in/yourname</p>}
-      </Q>
-
+      <p className="text-xs text-dp-comment">
+        Everyone with this event’s link can see your answers. You can remove yourself at any time from this phone.
+      </p>
       {err && <p className="text-sm text-dp-red">{err}</p>}
       <button
         disabled={busy || !name.trim()}
@@ -280,5 +166,90 @@ export default function JoinForm({ onJoined }: { onJoined: (p: Participant) => v
         {busy ? "Joining…" : "Add me to the graph"}
       </button>
     </form>
+  );
+}
+
+function TextQuestion({
+  q,
+  color,
+  value,
+  onChange,
+  suggested,
+  dropped,
+  onToggle,
+}: {
+  q: Question;
+  color?: string;
+  value: string;
+  onChange: (v: string) => void;
+  suggested: string[];
+  dropped: string[];
+  onToggle: (tag: string, drop: boolean) => void;
+}) {
+  return (
+    <>
+      <input className="input" value={value} maxLength={LIMITS.text} onChange={(e) => onChange(e.target.value)} />
+      {suggested.length > 0 && (
+        <div>
+          <p className="mb-1.5 text-xs text-dp-comment">Topics we’ll link you by. Tap any you don’t want.</p>
+          <div className="flex flex-wrap gap-2">
+            {suggested.map((t) => {
+              const on = !has(dropped, t);
+              return <Chip key={t} label={on ? `${q.label}: ${t}` : t} active={on} color={color} onClick={() => onToggle(t, on)} />;
+            })}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function PickQuestion({ q, color, picks, onChange }: { q: Question; color?: string; picks: string[]; onChange: (p: string[]) => void }) {
+  const [custom, setCustom] = useState("");
+  const max = q.type === "one" ? 1 : (q.max ?? 3);
+  const full = q.type === "many" && picks.length >= max;
+  const own = picks.filter((p) => !has(q.options ?? [], p));
+
+  const toggle = (o: string) => {
+    if (has(picks, o)) return onChange(picks.filter((x) => norm(x) !== norm(o)));
+    if (q.type === "one") return onChange([o]);
+    if (!full) onChange([...picks, o]);
+  };
+  const add = () => {
+    const v = custom.trim().slice(0, LIMITS.option);
+    if (v && !has(picks, v) && !full) onChange(q.type === "one" ? [v] : [...picks, v]);
+    setCustom("");
+  };
+
+  return (
+    <>
+      <div className="flex flex-wrap gap-2">
+        {[...(q.options ?? []), ...own].map((o) => {
+          const on = has(picks, o);
+          return <Chip key={o} label={o} active={on} disabled={!on && full} color={color} onClick={() => toggle(o)} />;
+        })}
+      </div>
+      {q.other && (
+        <div className="flex gap-2">
+          <input
+            className="input"
+            placeholder={full ? `${max} picked. Untap one to add your own` : q.options?.length ? "Something else? Type it here" : "Type your answer"}
+            value={custom}
+            disabled={full}
+            maxLength={LIMITS.option}
+            onChange={(e) => setCustom(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                add();
+              }
+            }}
+          />
+          <button type="button" onClick={add} disabled={full || !custom.trim()} className="rounded-lg border border-dp-comment/40 px-4 text-sm hover:border-dp-purple disabled:opacity-35">
+            Add
+          </button>
+        </div>
+      )}
+    </>
   );
 }
