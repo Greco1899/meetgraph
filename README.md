@@ -1,36 +1,28 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MeetGraph
 
-## Getting Started
+A live networking graph for events. Organisers create an event and put its QR code up; attendees scan, answer a few quick questions, and appear on a shared graph linked to the people they have something in common with.
 
-First, run the development server:
+- **No app, no accounts.** Joining is a scan and a short form. Each person can remove themselves from the phone they joined on.
+- **Questions you control.** Every event starts on an event-agnostic starter set (what you do, where you're from, what you're into, what you're working on, what you're here for, a profile link). Organisers can reword, reorder, remove, or add their own, or pick from ready-made extras.
+- **Organiser page.** A private link to share the event, edit questions, and remove people.
+
+Live at https://meetgraph.vercel.app.
+
+## Stack
+
+Next.js 16 (App Router), Tailwind CSS v4, Supabase (Postgres, Realtime, RLS and RPCs), `react-force-graph-2d`.
+
+## Run it locally
 
 ```bash
+npm ci
+supabase start          # needs Docker; applies supabase/migrations
+# put the local API URL and publishable key from `supabase status` into .env.local:
+#   NEXT_PUBLIC_SUPABASE_URL=...
+#   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=...
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000, create an event, and open its link on your phone.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+See `CLAUDE.md` for architecture notes.
