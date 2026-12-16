@@ -18,7 +18,7 @@ export default function Home() {
             A live networking graph for your event
           </h1>
           <p className="max-w-xl text-lg text-dp-fg/80">
-            Attendees scan, answer six quick questions, and see who in the room shares their work, interests and projects. The
+            Attendees scan, answer a few quick questions, and see who in the room shares their work, interests and projects. The
             shared topic is the conversation starter.
           </p>
         </div>

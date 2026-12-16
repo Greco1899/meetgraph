@@ -161,7 +161,7 @@ export default function JoinForm({
       {err && <p className="text-sm text-dp-red">{err}</p>}
       <button
         disabled={busy || !name.trim()}
-        className="sticky bottom-3 w-full rounded-lg bg-dp-purple py-3 font-semibold text-dp-bg shadow-lg shadow-dp-bg transition hover:brightness-110 disabled:opacity-50"
+        className="sticky bottom-3 w-full rounded-lg bg-dp-purple py-3 font-semibold text-dp-bg shadow-lg shadow-dp-bg transition hover:brightness-110 disabled:bg-dp-selection disabled:text-dp-comment"
       >
         {busy ? "Joining…" : "Add me to the graph"}
       </button>

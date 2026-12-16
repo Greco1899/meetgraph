@@ -164,12 +164,12 @@ export default function MeetGraph({ event }: { event: EventInfo }) {
     <Form.Provider value={{ questions, kinds }}>
     <main className="flex h-dvh flex-col md:flex-row">
       <section className="relative min-h-[50dvh] flex-1 overflow-hidden">
-        <header className="pointer-events-none absolute left-0 top-0 z-10 p-5 md:p-7">
+        <header className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-linear-to-b from-dp-bg from-60% to-transparent p-5 pb-8 md:right-auto md:bg-none md:p-7">
           <Link href="/" className="pointer-events-auto text-sm font-semibold tracking-tight text-dp-fg/80 hover:text-dp-fg">
             Meet<span className="text-dp-purple">Graph</span>
           </Link>
-          <h1 className="max-w-md text-3xl font-semibold tracking-tight text-dp-fg md:text-4xl">{event.name}</h1>
-          <p className="mt-1 max-w-md text-sm text-dp-fg/80 md:text-base">
+          <h1 className="max-w-md text-2xl font-semibold tracking-tight text-dp-fg md:text-4xl">{event.name}</h1>
+          <p className="mt-1 hidden max-w-md text-dp-fg/80 md:block">
             See who’s here, what you have in common, and who to talk to next.
           </p>
           <p className="mt-3 text-xs uppercase tracking-widest text-dp-comment">
@@ -178,7 +178,7 @@ export default function MeetGraph({ event }: { event: EventInfo }) {
           </p>
         </header>
 
-        <div className="pointer-events-none absolute bottom-4 left-5 z-10 flex max-w-[calc(100%-2.5rem)] flex-wrap items-center gap-x-3 gap-y-1 text-[11px] md:max-w-[calc(100%-12rem)] md:gap-x-5 md:gap-y-1.5 md:text-xs text-dp-fg/85 lg:text-sm min-[1600px]:text-base">
+        <div className="pointer-events-none absolute bottom-4 left-5 z-10 flex max-w-[calc(100%-2.5rem)] rounded-lg bg-dp-bg/85 p-2 md:bg-transparent md:p-0 flex-wrap items-center gap-x-3 gap-y-1 text-[11px] md:max-w-[calc(100%-12rem)] md:gap-x-5 md:gap-y-1.5 md:text-xs text-dp-fg/85 lg:text-sm min-[1600px]:text-base">
           <LegendGroup>
             <Legend shape="circle" color={DP.purple} label="Person" />
             {showDemo && <Legend shape="circle" color={DP.purple} hollow label="Demo person" />}
