@@ -50,3 +50,14 @@ body {
     color: var(--color-dp-comment);
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+html {
+  scrollbar-color: var(--color-dp-selection) var(--color-dp-bg);
+  caret-color: var(--color-dp-pink);
+}

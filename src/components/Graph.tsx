@@ -41,6 +41,7 @@ export default function Graph({
   meId,
   selectedId,
   onSelect,
+  zoomable = true,
 }: {
   people: Participant[];
   /** participantTopics() for each person, computed once by the parent. */
@@ -50,6 +51,8 @@ export default function Graph({
   meId: string | null;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
+  /** Wheel/pinch zoom and pan. Off where the graph sits inside a scrolling page, so it can't trap the scroll. */
+  zoomable?: boolean;
 }) {
   const style = (kind?: TopicKind) => (kind && kinds[kind]) || FALLBACK_KIND;
   const wrap = useRef<HTMLDivElement>(null);
@@ -183,6 +186,8 @@ export default function Graph({
         graphData={data}
         backgroundColor="rgba(0,0,0,0)"
         cooldownTicks={150}
+        enableZoomInteraction={zoomable}
+        enablePanInteraction={zoomable}
         onEngineStop={() => fg.current?.zoomToFit(600, Math.min(size.w, size.h) * 0.12)}
         linkColor={(l) => {
           const { kind, demo, faint } = l as GLink;
@@ -205,7 +210,7 @@ export default function Graph({
           onSelect(n.id);
           // On a phone the room is small on screen, so a tap also zooms in on that spot.
           const g = fg.current;
-          if (touch && g && g.zoom() < 2.2) {
+          if (zoomable && touch && g && g.zoom() < 2.2) {
             g.centerAt(n.x, n.y, 400);
             g.zoom(2.2, 400);
           }
