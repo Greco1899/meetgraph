@@ -15,6 +15,7 @@ import { svgPath, type Shape } from "./shapes";
 import JoinForm, { TopicTag } from "./JoinForm";
 import Link from "next/link";
 import JoinQR from "./JoinQR";
+import SidePanel from "./SidePanel";
 
 const Graph = dynamic(() => import("./Graph"), { ssr: false });
 
@@ -38,6 +39,13 @@ export default function MeetGraph({ event }: { event: EventInfo }) {
   const myself = useMe(event.slug);
   const meId = myself?.id ?? null;
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Phone only: whether the bottom sheet is open. Picking someone on the graph opens it.
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [legendOpen, setLegendOpen] = useState(false);
+  const select = (id: string | null) => {
+    setSelectedId(id);
+    setSheetOpen(id !== null);
+  };
   const [loading, setLoading] = useState(true);
   // The server sent the questions with the page; organiser edits arrive live.
   const [questions, setQuestions] = useState<Question[]>(() => questionsOf(event));
@@ -140,6 +148,8 @@ export default function MeetGraph({ event }: { event: EventInfo }) {
   const onJoined = (p: Participant, key: string) => {
     saveMe(event.slug, { id: p.id, key });
     setPeople((prev) => addRow(prev, p));
+    // Fold the sheet away so a phone sees itself land on the graph.
+    setSheetOpen(false);
   };
 
   /** Remove yourself: profile and links go for everyone, live. */
@@ -193,18 +203,42 @@ export default function MeetGraph({ event }: { event: EventInfo }) {
   return (
     <Form.Provider value={{ questions, kinds }}>
     <main className="flex h-dvh flex-col md:flex-row">
-      <section className="relative min-h-[50dvh] flex-1 overflow-hidden">
+      <section className="relative flex-1 overflow-hidden">
         <div className="hero-glow pointer-events-none absolute inset-0" aria-hidden />
-        <ThemeToggle small className="absolute top-4 right-4 z-20 bg-dp-bg/80 md:hidden" />
-        <header className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-linear-to-b from-dp-bg from-60% to-transparent p-5 pb-8 md:right-auto md:bg-none md:p-7">
-          <Link href="/" className="pointer-events-auto mb-1.5 inline-block text-sm text-dp-fg/85 hover:text-dp-fg md:mb-2">
+
+        {/* Phone: one slim bar. Laptop: the big title block. */}
+        <header className="absolute inset-x-0 top-0 z-20 flex items-center gap-2.5 bg-linear-to-b from-dp-bg from-55% to-transparent px-4 pt-3 pb-6 md:hidden">
+          <Link href="/" aria-label="MeetGraph home" className="shrink-0">
+            <Logo size={30} withName={false} />
+          </Link>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-lg leading-tight font-semibold tracking-tight">{event.name}</h1>
+            <p className="flex items-center gap-2 text-xs">
+              <span className="font-medium text-dp-purple">
+                {livePeople.length} {livePeople.length === 1 ? "person" : "people"}
+              </span>
+              <span className="font-medium text-dp-yellow">{metCount} met</span>
+              {showDemo && <span className="truncate text-dp-comment">+ {demo.length} demo</span>}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setLegendOpen((o) => !o)}
+            aria-expanded={legendOpen}
+            className={`h-9 shrink-0 rounded-full border px-3 text-xs font-medium transition ${legendOpen ? "border-dp-purple bg-dp-purple text-dp-bg" : "border-dp-comment/30 bg-dp-bg/80 text-dp-fg"}`}
+          >
+            Key
+          </button>
+          <ThemeToggle small className="bg-dp-bg/80" />
+        </header>
+
+        <header className="pointer-events-none absolute top-0 left-0 z-10 hidden p-7 md:block">
+          <Link href="/" className="pointer-events-auto mb-2 inline-block text-sm text-dp-fg/85 hover:text-dp-fg">
             <Logo size={22} />
           </Link>
-          <h1 className="max-w-md pr-12 text-2xl font-semibold tracking-tight text-dp-fg md:pr-0 md:text-4xl">{event.name}</h1>
-          <p className="mt-1 hidden max-w-md text-dp-fg/80 md:block">
-            See who’s here, what you have in common, and who to talk to next.
-          </p>
-          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-dp-comment md:mt-3 md:text-sm">
+          <h1 className="max-w-md text-4xl font-semibold tracking-tight text-dp-fg">{event.name}</h1>
+          <p className="mt-1 max-w-md text-dp-fg/80">See who’s here, what you have in common, and who to talk to next.</p>
+          <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-dp-comment">
             <span className="rounded-full bg-dp-purple/15 px-2.5 py-0.5 font-medium text-dp-purple">
               {livePeople.length} {livePeople.length === 1 ? "person" : "people"}
             </span>
@@ -213,7 +247,9 @@ export default function MeetGraph({ event }: { event: EventInfo }) {
           </p>
         </header>
 
-        <div className="pointer-events-none absolute bottom-4 left-5 z-10 flex max-w-[calc(100%-2.5rem)] rounded-lg bg-dp-bg/85 p-2 md:bg-transparent md:p-0 flex-wrap items-center gap-x-3 gap-y-1 text-[11px] md:max-w-[calc(100%-12rem)] md:gap-x-5 md:gap-y-1.5 md:text-xs text-dp-fg/85 lg:text-sm min-[1600px]:text-base">
+        <div
+          className={`pointer-events-none absolute z-20 flex-wrap items-center gap-x-3 gap-y-1.5 text-dp-fg/85 max-md:inset-x-4 max-md:top-[4.25rem] max-md:rounded-2xl max-md:border max-md:border-dp-selection max-md:bg-dp-bg/95 max-md:p-3 max-md:text-xs max-md:shadow-lg md:bottom-4 md:left-5 md:z-10 md:flex md:max-w-[calc(100%-12rem)] md:gap-x-5 md:text-xs lg:text-sm min-[1600px]:text-base ${legendOpen ? "flex" : "hidden"}`}
+        >
           <LegendGroup>
             <Legend shape="circle" color={DP.purple} label="Person" />
             {showDemo && <Legend shape="circle" color={DP.purple} hollow label="Demo person" />}
@@ -225,21 +261,62 @@ export default function MeetGraph({ event }: { event: EventInfo }) {
           </LegendGroup>
           <LegendGroup>
             <Legend line color={DP.yellow} label="Met in person" />
-            {showDemo && <span className="hidden md:contents"><Legend line dashed color={DP.yellow} label="Demo link" /></span>}
+            {showDemo && <Legend line dashed color={DP.yellow} label="Demo link" />}
           </LegendGroup>
-          <span className="hidden text-dp-fg/60 md:inline">Bigger shape = more people</span>
+          <span className="text-dp-fg/60">Bigger shape = more people</span>
+          {showDemo && <span className="w-full text-dp-comment md:hidden">Demo profiles disappear once {DEMO_UNTIL} people join.</span>}
         </div>
 
         {!loading && people.length === 0 && (
           <div className="absolute inset-0 grid place-items-center text-dp-comment">Be the first one on the graph.</div>
         )}
 
-        <Graph people={people} topicsById={topicsById} kinds={graphKinds} connections={connections} meId={meId} selectedId={selectedId} onSelect={setSelectedId} />
+        {/* On a phone the graph sits between the top bar and the folded sheet, so fitting it keeps every node visible. */}
+        <div className="absolute inset-x-0 top-16 bottom-32 md:inset-0">
+          <Graph people={people} topicsById={topicsById} kinds={graphKinds} connections={connections} meId={meId} selectedId={selectedId} onSelect={select} />
+        </div>
         <JoinQR slug={event.slug} eventName={event.name} />
       </section>
 
-      <aside className="relative w-full shrink-0 overflow-y-auto border-t border-dp-comment/30 bg-dp-bg p-5 md:w-[400px] md:border-l md:border-t-0">
-        <ThemeToggle className="absolute top-4 right-4 hidden md:grid" />
+      <SidePanel
+        open={sheetOpen}
+        onOpenChange={(o) => {
+          setSheetOpen(o);
+          if (!o) setSelectedId(null);
+        }}
+        label={me ? "You and your matches" : "Join the graph"}
+        contentKey={selectedId ?? (me ? "me" : "join")}
+        short={!!selectedId}
+        peek={
+          me ? (
+            <button type="button" onClick={() => setSheetOpen(true)} className="flex w-full items-center gap-3 text-left">
+              <span className="grid size-11 shrink-0 place-items-center rounded-full bg-dp-yellow/20 text-lg font-semibold text-dp-yellow">
+                {me.name.slice(0, 1).toUpperCase()}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs font-medium text-dp-yellow">You’re on the graph</span>
+                <span className="block truncate font-semibold">
+                  {suggestions.length ? `${suggestions.length} ${suggestions.length === 1 ? "person" : "people"} to meet` : "See your matches"}
+                </span>
+              </span>
+              <span className="h-11 shrink-0 rounded-xl bg-dp-pink px-4 leading-11 font-semibold text-dp-bg">Open</span>
+            </button>
+          ) : (
+            <div className="flex items-center gap-3">
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold">
+                  Join <span className="text-dp-purple">{event.name}</span>
+                </span>
+                <span className="block text-xs text-dp-comment">Takes a minute. Only your name is required.</span>
+              </span>
+              <button type="button" onClick={() => setSheetOpen(true)} className="h-12 shrink-0 rounded-xl bg-dp-purple px-5 font-semibold text-dp-bg">
+                Join
+              </button>
+            </div>
+          )
+        }
+      >
+        <ThemeToggle className="absolute top-0 right-5 hidden md:grid" />
         {selectedPerson ? (
           <PersonCard
             person={selectedPerson}
@@ -248,16 +325,16 @@ export default function MeetGraph({ event }: { event: EventInfo }) {
             me={me}
             met={metIds.has(selectedPerson.id)}
             onMet={() => markMet(selectedPerson.id)}
-            onClose={() => setSelectedId(null)}
+            onClose={() => select(null)}
           />
         ) : selectedTopic ? (
-          <TopicCard topic={selectedTopic.topic} people={selectedTopic.people} meId={meId} onPick={setSelectedId} onClose={() => setSelectedId(null)} />
+          <TopicCard topic={selectedTopic.topic} people={selectedTopic.people} meId={meId} onPick={select} onClose={() => select(null)} />
         ) : me ? (
-          <MePanel me={me} canLeave={!!myself?.key} onLeave={leave} suggestions={suggestions} metCount={metIds.size} onPick={setSelectedId} />
+          <MePanel me={me} canLeave={!!myself?.key} onLeave={leave} suggestions={suggestions} metCount={metIds.size} onPick={select} />
         ) : (
           <JoinForm slug={event.slug} expiresAt={event.expires_at} questions={questions} kinds={kinds} onJoined={onJoined} />
         )}
-      </aside>
+      </SidePanel>
     </main>
     </Form.Provider>
   );

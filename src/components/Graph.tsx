@@ -215,7 +215,8 @@ export default function Graph({
           // On a phone the room is small on screen, so a tap also zooms in on that spot.
           const g = fg.current;
           if (zoomable && touch && g && g.zoom() < 2.2) {
-            g.centerAt(n.x, n.y, 400);
+            // Land the node in the top third, clear of the phone's bottom sheet.
+            g.centerAt(n.x, n.y! + (size.h * 0.22) / 2.2, 400);
             g.zoom(2.2, 400);
           }
         }}
