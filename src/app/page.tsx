@@ -3,7 +3,7 @@ import CreateEvent from "@/components/CreateEvent";
 const STEPS = [
   ["Create your event", "Give it a name. You get a link for attendees and a private one for you."],
   ["Put the QR code up", "Attendees scan it and answer a few quick questions. No app, no account."],
-  ["Watch the room connect", "Everyone appears on a live graph, linked by what they have in common, with suggestions of who to meet."],
+  ["Watch the room connect", "Everyone appears on a live graph, linked by what they have in common, with suggestions of who to meet. After 7 days it all disappears."],
 ];
 
 export default function Home() {

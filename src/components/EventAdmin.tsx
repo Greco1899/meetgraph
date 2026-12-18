@@ -5,9 +5,10 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { saveAdminKey, useAdminKey } from "@/lib/identity";
 import { adminPath, eventPath } from "@/lib/links";
 import { answersOf } from "@/lib/questions";
-import { supabase, type EventInfo, type Participant } from "@/lib/supabase";
+import { limitMessage, supabase, type EventInfo, type Participant } from "@/lib/supabase";
 import CopyLink from "./CopyLink";
 import JoinQR from "./JoinQR";
+import LocalDate from "./LocalDate";
 import QuestionEditor from "./QuestionEditor";
 
 const noop = () => () => {};
@@ -63,6 +64,7 @@ export default function EventAdmin({ event }: { event: EventInfo }) {
           <Share event={event} origin={origin} adminKey={key!} />
           <QuestionEditor event={event} adminKey={key!} />
           <Moderation event={event} adminKey={key!} />
+          <DeleteEvent event={event} adminKey={key!} />
           <button
             onClick={() => saveAdminKey(event.slug, null)}
             className="text-sm text-dp-comment underline underline-offset-2 hover:text-dp-fg"
@@ -203,5 +205,74 @@ function RemoveButton({ label, onConfirm }: { label: string; onConfirm: () => Pr
         Cancel
       </button>
     </span>
+  );
+}
+
+/** The event deletes itself after 7 days; the organiser can do it sooner. Typing the name guards against a slip. */
+function DeleteEvent({ event, adminKey }: { event: EventInfo; adminKey: string }) {
+  const [typed, setTyped] = useState("");
+  const [step, setStep] = useState<"idle" | "confirm" | "busy" | "done">("idle");
+  const [err, setErr] = useState<string | null>(null);
+  const matches = typed.trim().toLowerCase() === event.name.trim().toLowerCase();
+
+  const remove = async () => {
+    setStep("busy");
+    setErr(null);
+    const { data, error } = await supabase.rpc("admin_delete_event", { p_slug: event.slug, p_key: adminKey });
+    if (error || !data) {
+      setErr(limitMessage(error) ?? "Couldn’t delete the event. Check your connection and try again.");
+      return setStep("confirm");
+    }
+    setStep("done");
+  };
+
+  if (step === "done")
+    return (
+      <section className="space-y-2 rounded-xl border border-dp-green/50 p-4">
+        <p className="font-medium text-dp-green">Event deleted</p>
+        <p className="text-sm text-dp-comment">The graph, everyone’s answers and the organiser link are gone. Open pages show that the event has ended.</p>
+        <Link
+          href="/"
+          onClick={() => saveAdminKey(event.slug, null)}
+          className="inline-block text-dp-cyan underline underline-offset-2"
+        >
+          Go to MeetGraph
+        </Link>
+      </section>
+    );
+
+  return (
+    <section className="space-y-3">
+      <h2 className="text-xl font-semibold">Delete event</h2>
+      <p className="text-sm text-dp-comment">
+        This event and everyone’s answers are deleted automatically on <LocalDate iso={event.expires_at} withTime />. You can delete it
+        sooner.
+      </p>
+      {step === "idle" ? (
+        <button onClick={() => setStep("confirm")} className="h-11 rounded-lg border border-dp-red/60 px-4 text-dp-red hover:bg-dp-red hover:text-dp-bg">
+          Delete this event now
+        </button>
+      ) : (
+        <div className="max-w-lg space-y-3 rounded-xl border border-dp-red/60 p-4">
+          <p className="text-sm">
+            This removes the graph and every attendee’s answers for good. Type <span className="font-semibold">{event.name}</span> to confirm.
+          </p>
+          <input className="input" value={typed} onChange={(e) => setTyped(e.target.value)} autoCapitalize="off" autoCorrect="off" />
+          {err && <p className="text-sm text-dp-red">{err}</p>}
+          <div className="flex gap-2">
+            <button
+              disabled={!matches || step === "busy"}
+              onClick={remove}
+              className="h-11 rounded-lg bg-dp-red px-4 font-semibold text-dp-bg disabled:bg-dp-selection disabled:text-dp-comment"
+            >
+              {step === "busy" ? "Deleting…" : "Delete forever"}
+            </button>
+            <button onClick={() => { setStep("idle"); setTyped(""); }} className="h-11 px-3 text-dp-comment underline underline-offset-2">
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }

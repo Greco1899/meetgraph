@@ -39,17 +39,20 @@ export default function MeetGraph({ event }: { event: EventInfo }) {
   const [loading, setLoading] = useState(true);
   // The server sent the questions with the page; organiser edits arrive live.
   const [questions, setQuestions] = useState<Question[]>(() => questionsOf(event));
+  // The organiser deleted the event, or it expired, while this page was open (or just before it loaded).
+  const [ended, setEnded] = useState(false);
 
   useEffect(() => {
     let active = true;
     const load = async () => {
       const [e, p, c] = await Promise.all([
-        supabase.from("events").select("questions").eq("id", event.id).single<{ questions: Question[] | null }>(),
+        supabase.from("events").select("questions").eq("id", event.id).maybeSingle<{ questions: Question[] | null }>(),
         supabase.from("participants").select("*").eq("event_id", event.id).order("created_at"),
         supabase.from("connections").select("*").eq("event_id", event.id),
       ]);
       if (!active) return;
       if (e.data) setQuestions(questionsOf(e.data));
+      else if (!e.error) setEnded(true);
       if (p.data) setPeople(p.data);
       if (c.data) setConnections(c.data);
       setLoading(false);
@@ -69,6 +72,9 @@ export default function MeetGraph({ event }: { event: EventInfo }) {
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "events", filter: `id=eq.${event.id}` }, ({ new: row }) =>
         setQuestions(questionsOf(row as { questions: Question[] | null })),
       )
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "events" }, ({ old }) => {
+        if (old.id === event.id) setEnded(true);
+      })
       .on("postgres_changes", { event: "DELETE", schema: "public", table: "participants" }, ({ old }) => {
         setPeople((prev) => prev.filter((x) => x.id !== old.id));
         setConnections((prev) => prev.filter((c) => c.source !== old.id && c.target !== old.id));
@@ -76,7 +82,10 @@ export default function MeetGraph({ event }: { event: EventInfo }) {
       .on("postgres_changes", { event: "DELETE", schema: "public", table: "connections" }, ({ old }) =>
         setConnections((prev) => prev.filter((x) => x.id !== old.id)),
       )
-      .subscribe();
+      // Anything that changed before the channel opened (or while a phone slept) is missed: reload on every (re)connect.
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") load();
+      });
     return () => {
       active = false;
       supabase.removeChannel(channel);
@@ -160,6 +169,19 @@ export default function MeetGraph({ event }: { event: EventInfo }) {
 
   const metCount = new Set(liveConnections.map((c) => [c.source, c.target].sort().join("|"))).size;
 
+  if (ended)
+    return (
+      <main className="grid min-h-dvh place-items-center p-8 text-center">
+        <div className="max-w-md space-y-3">
+          <h1 className="text-3xl font-semibold">{event.name} has ended</h1>
+          <p className="text-dp-comment">The organiser closed this event, and everyone’s answers have been deleted.</p>
+          <Link href="/" className="inline-block text-dp-cyan underline underline-offset-2">
+            Go to MeetGraph
+          </Link>
+        </div>
+      </main>
+    );
+
   return (
     <Form.Provider value={{ questions, kinds }}>
     <main className="flex h-dvh flex-col md:flex-row">
@@ -219,7 +241,7 @@ export default function MeetGraph({ event }: { event: EventInfo }) {
         ) : me ? (
           <MePanel me={me} canLeave={!!myself?.key} onLeave={leave} suggestions={suggestions} metCount={metIds.size} onPick={setSelectedId} />
         ) : (
-          <JoinForm slug={event.slug} questions={questions} kinds={kinds} onJoined={onJoined} />
+          <JoinForm slug={event.slug} expiresAt={event.expires_at} questions={questions} kinds={kinds} onJoined={onJoined} />
         )}
       </aside>
     </main>

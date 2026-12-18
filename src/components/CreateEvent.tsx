@@ -88,7 +88,7 @@ export default function CreateEvent() {
       <button disabled={busy || !name.trim() || !slugOk} className="h-12 w-full rounded-lg bg-dp-purple font-semibold text-dp-bg disabled:opacity-50">
         {busy ? "Creating…" : "Create event"}
       </button>
-      <p className="text-xs text-dp-comment">Free, no sign-up. Anyone with the event link can join and see the graph.</p>
+      <p className="text-xs text-dp-comment">Free, no sign-up. Anyone with the event link can join and see the graph. The event and everyone’s answers are deleted automatically after 7 days.</p>
     </form>
   );
 }

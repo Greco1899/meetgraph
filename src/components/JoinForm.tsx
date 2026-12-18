@@ -6,6 +6,7 @@ import { LIMITS, normalizeLink, norm, type Answer, type Answers, type Question }
 import { limitMessage, supabase, type Participant } from "@/lib/supabase";
 import { suggestTags } from "@/lib/topics";
 import type { KindStyle } from "./kinds";
+import LocalDate from "./LocalDate";
 
 export function Chip({
   label,
@@ -65,11 +66,13 @@ const has = (list: string[], v: string) => list.some((x) => norm(x) === norm(v))
 /** The join form, built from the event's questions. Only the name is required. */
 export default function JoinForm({
   slug,
+  expiresAt,
   questions,
   kinds,
   onJoined,
 }: {
   slug: string;
+  expiresAt: string;
   questions: Question[];
   kinds: Record<string, KindStyle>;
   onJoined: (p: Participant, key: string) => void;
@@ -156,7 +159,8 @@ export default function JoinForm({
       ))}
 
       <p className="text-xs text-dp-comment">
-        Everyone with this event’s link can see your answers. You can remove yourself at any time from this phone.
+        Everyone with this event’s link can see your answers. You can remove yourself at any time from this phone, and everything is
+        deleted on <LocalDate iso={expiresAt} />.
       </p>
       {err && <p className="text-sm text-dp-red">{err}</p>}
       <button

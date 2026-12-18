@@ -12,6 +12,8 @@ export type EventInfo = {
   name: string;
   /** null until the organiser edits the questions: the app's starter set applies. */
   questions?: Question[] | null;
+  /** When the event and everything in it is deleted automatically. */
+  expires_at: string;
   created_at: string;
 };
 
