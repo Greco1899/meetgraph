@@ -1,53 +1,83 @@
 @import "tailwindcss";
 
-/* Dracula PRO (Base). Required palette: see PRODUCT.md. */
+/* Dracula PRO: Base when dark, Alucard when light. Required palette: see PRODUCT.md.
+   <html data-theme> is set before first paint by THEME_SCRIPT (src/lib/theme.ts). Hexes mirror src/components/colors.ts. */
 @theme inline {
   --font-sans: var(--font-geist-sans);
-  --color-dp-bg: #22212c;
-  --color-dp-fg: #f8f8f2;
-  --color-dp-comment: #7970a9;
-  --color-dp-selection: #454158;
-  --color-dp-cyan: #80ffea;
-  --color-dp-green: #8aff80;
-  --color-dp-orange: #ffca80;
-  --color-dp-pink: #ff80bf;
-  --color-dp-purple: #9580ff;
-  --color-dp-red: #ff9580;
-  --color-dp-yellow: #ffff80;
+  --color-dp-bg: var(--dp-bg);
+  --color-dp-fg: var(--dp-fg);
+  --color-dp-comment: var(--dp-comment);
+  --color-dp-selection: var(--dp-selection);
+  --color-dp-cyan: var(--dp-cyan);
+  --color-dp-green: var(--dp-green);
+  --color-dp-orange: var(--dp-orange);
+  --color-dp-pink: var(--dp-pink);
+  --color-dp-purple: var(--dp-purple);
+  --color-dp-red: var(--dp-red);
+  --color-dp-yellow: var(--dp-yellow);
 }
 
 :root {
   color-scheme: dark;
+  --dp-bg: #22212c;
+  --dp-fg: #f8f8f2;
+  --dp-comment: #7970a9;
+  --dp-selection: #454158;
+  --dp-cyan: #80ffea;
+  --dp-green: #8aff80;
+  --dp-orange: #ffca80;
+  --dp-pink: #ff80bf;
+  --dp-purple: #9580ff;
+  --dp-red: #ff9580;
+  --dp-yellow: #ffff80;
+  /* Soft wash strength for tinted panels and glows; light mode needs more to show. */
+  --tint: 12%;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --dp-bg: #f5f5f5;
+  --dp-fg: #1f1f1f;
+  --dp-comment: #635d97;
+  --dp-selection: #cfcfde;
+  --dp-cyan: #036a96;
+  --dp-green: #14710a;
+  --dp-orange: #a34d14;
+  --dp-pink: #a3144d;
+  --dp-purple: #644ac9;
+  --dp-red: #cb3a2a;
+  --dp-yellow: #846e15;
+  --tint: 10%;
 }
 
 body {
-  background: var(--color-dp-bg);
-  color: var(--color-dp-fg);
+  background: var(--dp-bg);
+  color: var(--dp-fg);
 }
 
 ::selection {
-  background: var(--color-dp-selection);
+  background: var(--dp-selection);
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-dp-purple);
+  outline: 2px solid var(--dp-purple);
   outline-offset: 2px;
 }
 
 @utility input {
   width: 100%;
   border-radius: 0.5rem;
-  border: 1px solid rgb(121 112 169 / 0.4);
-  background: var(--color-dp-selection);
+  border: 1px solid color-mix(in srgb, var(--dp-comment) 40%, transparent);
+  background: var(--dp-selection);
   padding: 0.65rem 0.75rem;
-  color: var(--color-dp-fg);
+  color: var(--dp-fg);
   font-size: 1rem; /* ≥16px stops iOS zoom on focus */
   outline: none;
   &:focus {
-    border-color: var(--color-dp-purple);
+    border-color: var(--dp-purple);
   }
   &::placeholder {
-    color: var(--color-dp-comment);
+    color: var(--dp-comment);
   }
 }
 
@@ -58,6 +88,20 @@ body {
 }
 
 html {
-  scrollbar-color: var(--color-dp-selection) var(--color-dp-bg);
-  caret-color: var(--color-dp-pink);
+  scrollbar-color: var(--dp-selection) var(--dp-bg);
+  caret-color: var(--dp-pink);
+}
+
+/* A card washed in one accent: set --accent on the element (e.g. style="--accent: var(--dp-cyan)"). */
+@utility tinted {
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) var(--tint), transparent), color-mix(in srgb, var(--accent) 2%, transparent) 65%);
+}
+
+/* Soft colour washes behind the hero and other big surfaces. */
+@utility hero-glow {
+  background:
+    radial-gradient(55% 55% at 78% 38%, color-mix(in srgb, var(--dp-purple) calc(var(--tint) * 1.5), transparent), transparent 70%),
+    radial-gradient(35% 40% at 95% 95%, color-mix(in srgb, var(--dp-pink) var(--tint), transparent), transparent 70%),
+    radial-gradient(30% 35% at 0% 100%, color-mix(in srgb, var(--dp-cyan) var(--tint), transparent), transparent 70%);
 }

@@ -1,6 +1,6 @@
 import CreateEvent from "@/components/CreateEvent";
 import LandingDemo from "@/components/LandingDemo";
-import { DP } from "@/components/colors";
+import { VARS as DP } from "@/components/colors";
 import { svgPath, type Shape } from "@/components/shapes";
 
 const STEPS: { title: string; body: string; color: string; shape: Shape }[] = [
@@ -27,8 +27,8 @@ export default function Home() {
           {STEPS.map((s, i) => (
             <li
               key={s.title}
-              className="rounded-2xl border p-6"
-              style={{ borderColor: `${s.color}40`, background: `linear-gradient(160deg, ${s.color}1A, ${s.color}05 60%)` }}
+              className="tinted rounded-2xl p-6"
+              style={{ "--accent": s.color } as React.CSSProperties}
             >
               <div className="flex items-center justify-between">
                 <svg viewBox="0 0 40 40" width={36} height={36} aria-hidden>
@@ -45,7 +45,7 @@ export default function Home() {
         </ol>
       </section>
 
-      <section id="create" className="scroll-mt-6 border-t border-dp-selection/70 bg-[radial-gradient(60%_80%_at_85%_0%,rgb(149_128_255/0.14),transparent_70%)]">
+      <section id="create" className="scroll-mt-6 border-t border-dp-selection/70 bg-[radial-gradient(60%_80%_at_85%_0%,color-mix(in_srgb,var(--dp-purple)_var(--tint),transparent),transparent_70%)]">
         <div className="mx-auto grid max-w-6xl gap-10 px-5 py-20 md:grid-cols-[1fr_1.1fr] md:gap-16 md:px-10 md:py-28">
           <div className="space-y-4">
             <h2 className="text-3xl font-semibold tracking-tight text-balance md:text-5xl">

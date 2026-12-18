@@ -17,15 +17,11 @@ const SEEDS: [name: string, role: string, workingOn: string][] = [
   ["Daniel", "ML engineer", "an app that tags my photos"],
   ["Aisyah", "UX researcher", "a learning app for language students"],
   ["Ken", "Indie game developer", "a co-op games night tracker"],
-  ["Rachel", "Marketing lead", "automating weekly reports"],
-  ["Vikram", "CTO at a startup", "agents for customer support"],
-  ["Li Ting", "Freelance illustrator", "a zine about hawker food"],
-  ["Marcus", "Teacher", "a fitness app with sleep tracking"],
 ];
 
-export const DEMO_UNTIL = 10;
+export const DEMO_UNTIL = 5;
 
-const MET_PAIRS: [number, number][] = [[0, 1], [0, 7], [1, 11], [3, 9], [5, 13], [2, 12], [4, 10], [8, 6]];
+const MET_PAIRS: [number, number][] = [[0, 1], [0, 7], [3, 9], [2, 5], [4, 8], [8, 6]];
 
 const id = (i: number) => `demo-${i}`;
 

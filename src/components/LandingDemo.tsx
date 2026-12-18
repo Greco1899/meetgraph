@@ -6,9 +6,11 @@ import { demoPeople, DEMO_CONNECTIONS } from "@/lib/demo";
 import { answersOf, STARTER_QUESTIONS, type Question } from "@/lib/questions";
 import type { Participant } from "@/lib/supabase";
 import { participantTopics, topicNodeId, type Topic } from "@/lib/topics";
-import { DP } from "./colors";
+import { mix, usePalette, VARS } from "./colors";
 import { kindStyles } from "./kinds";
+import Logo from "./Logo";
 import { svgPath } from "./shapes";
+import ThemeToggle from "./ThemeToggle";
 
 // Graph touches window, so it only ever loads in the browser.
 const Graph = dynamic(() => import("./Graph"), { ssr: false });
@@ -16,7 +18,8 @@ const Graph = dynamic(() => import("./Graph"), { ssr: false });
 // The front-page demo: the real graph, the starter questions and the made-up demo people, all in the browser.
 // A visitor can add themselves and watch their links form. Nothing here is ever sent to Supabase.
 const QUESTIONS = STARTER_QUESTIONS;
-const KINDS = kindStyles(QUESTIONS);
+// CSS-variable colours for HTML; the graph canvas gets hexes for the current theme.
+const KINDS = kindStyles(QUESTIONS, VARS);
 // Drawn as ordinary people here: the whole hero is labelled as a demo, so the dashed "not real" styling would only add noise.
 const PEOPLE: Participant[] = demoPeople(QUESTIONS).map((p) => ({ ...p, demo: false }));
 const YOU = "you";
@@ -38,6 +41,8 @@ export default function LandingDemo() {
   const [visitor, setVisitor] = useState<Participant | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const graphBox = useRef<HTMLDivElement>(null);
+  const palette = usePalette();
+  const graphKinds = useMemo(() => kindStyles(QUESTIONS, palette), [palette]);
 
   const people = useMemo(() => (visitor ? [...PEOPLE, visitor] : PEOPLE), [visitor]);
   const topicsById = useMemo(() => new Map(people.map((p) => [p.id, participantTopics(p, QUESTIONS)])), [people]);
@@ -97,16 +102,17 @@ export default function LandingDemo() {
     <section className="relative isolate flex min-h-[100svh] flex-col overflow-hidden md:min-h-[max(46rem,100svh)]">
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(55%_55%_at_78%_38%,rgb(149_128_255/0.18),transparent_70%),radial-gradient(35%_40%_at_95%_95%,rgb(255_128_191/0.12),transparent_70%),radial-gradient(30%_35%_at_0%_100%,rgb(128_255_234/0.08),transparent_70%)]"
+        className="hero-glow pointer-events-none absolute inset-0 -z-10"
       />
 
       <header className="relative z-10 flex items-center justify-between px-5 pt-5 md:px-10 md:pt-8">
-        <p className="text-lg font-semibold tracking-tight">
-          Meet<span className="text-dp-purple">Graph</span>
-        </p>
-        <a href="#create" className="rounded-full px-3 py-2 text-sm font-medium text-dp-purple hover:text-dp-fg">
-          Create an event
-        </a>
+        <Logo size={32} className="text-lg" />
+        <div className="flex items-center gap-2">
+          <a href="#create" className="hidden rounded-full px-3 py-2 text-sm font-medium text-dp-purple hover:text-dp-fg sm:block">
+            Create an event
+          </a>
+          <ThemeToggle />
+        </div>
       </header>
 
       <div className="relative z-10 px-5 pt-6 md:flex md:flex-1 md:flex-col md:justify-center md:px-10 md:pt-0 md:pb-16 md:w-[46%] lg:w-[42%]">
@@ -165,7 +171,7 @@ export default function LandingDemo() {
                               disabled={!on && cur.length >= (q.max ?? 1)}
                               onClick={() => toggle(q, o)}
                               className="h-10 rounded-full border px-3.5 text-sm font-medium transition-colors disabled:opacity-35"
-                              style={on ? { background: color, borderColor: color, color: DP.bg } : { borderColor: `${color}55`, color }}
+                              style={on ? { background: color, borderColor: color, color: VARS.bg } : { borderColor: mix(color, 35), color }}
                             >
                               {o}
                             </button>
@@ -232,7 +238,7 @@ export default function LandingDemo() {
         <Graph
           people={people}
           topicsById={topicsById}
-          kinds={KINDS}
+          kinds={graphKinds}
           connections={DEMO_CONNECTIONS}
           meId={visitor ? YOU : null}
           selectedId={selectedId}
@@ -241,7 +247,7 @@ export default function LandingDemo() {
         />
         <Legend />
         <p className="pointer-events-none absolute bottom-3 left-5 rounded-full bg-dp-bg/80 px-3 py-1 text-xs text-dp-comment md:bottom-6 md:left-auto md:right-6">
-          Demo: 14 made-up people. Tap anyone.
+          Demo: {PEOPLE.length} made-up people. Tap anyone.
         </p>
       </div>
 
@@ -308,9 +314,9 @@ function KindMark({ kind, size = 14 }: { kind: string; size?: number }) {
 }
 
 function TopicChip({ topic }: { topic: Topic }) {
-  const color = KINDS[topic.kind]?.color ?? DP.comment;
+  const color = KINDS[topic.kind]?.color ?? VARS.comment;
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium" style={{ background: `${color}1F`, color }}>
+    <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium" style={{ background: mix(color, 14), color }}>
       <KindMark kind={topic.kind} size={10} />
       {topic.label}
     </span>
@@ -322,7 +328,7 @@ function Legend() {
     <ul className="pointer-events-none absolute top-24 right-6 hidden flex-col gap-1.5 text-xs text-dp-fg/75 md:flex">
       <li className="flex items-center gap-2">
         <svg viewBox="0 0 20 20" width={12} height={12} aria-hidden>
-          <circle cx="10" cy="10" r="7" fill={DP.purple} />
+          <circle cx="10" cy="10" r="7" fill={VARS.purple} />
         </svg>
         Person
       </li>
@@ -334,7 +340,7 @@ function Legend() {
       ))}
       <li className="flex items-center gap-2">
         <svg viewBox="0 0 20 20" width={12} height={12} aria-hidden>
-          <path d="M2 10h16" stroke={DP.yellow} strokeWidth="3" strokeDasharray="4 3" />
+          <path d="M2 10h16" stroke={VARS.yellow} strokeWidth="3" strokeDasharray="4 3" />
         </svg>
         Met
       </li>

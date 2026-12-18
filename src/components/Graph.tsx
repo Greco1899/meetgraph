@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ForceGraph2D, { type ForceGraphMethods } from "react-force-graph-2d";
 import type { Connection, Participant } from "@/lib/supabase";
 import { topicNodeId, type Topic, type TopicKind } from "@/lib/topics";
-import { DP, MET_COLOR, PERSON_COLOR } from "./colors";
-import { FALLBACK_KIND, type Kinds } from "./kinds";
+import { usePalette } from "./colors";
+import { fallbackKind, type Kinds } from "./kinds";
 import { tracePath } from "./shapes";
 
 // Hide one-person topics once the room is busy, so the big screen stays readable.
@@ -54,7 +54,11 @@ export default function Graph({
   /** Wheel/pinch zoom and pan. Off where the graph sits inside a scrolling page, so it can't trap the scroll. */
   zoomable?: boolean;
 }) {
-  const style = (kind?: TopicKind) => (kind && kinds[kind]) || FALLBACK_KIND;
+  const P = usePalette();
+  const PERSON_COLOR = P.purple;
+  const MET_COLOR = P.yellow;
+  const fallback = fallbackKind(P);
+  const style = (kind?: TopicKind) => (kind && kinds[kind]) || fallback;
   const wrap = useRef<HTMLDivElement>(null);
   const fg = useRef<ForceGraphMethods | undefined>(undefined);
   const [size, setSize] = useState({ w: 800, h: 600 });
@@ -168,10 +172,10 @@ export default function Graph({
       placed.push(box);
 
       ctx.lineWidth = 3.5 / scale;
-      ctx.strokeStyle = DP.bg;
+      ctx.strokeStyle = P.bg;
       ctx.strokeText(text, n.x!, top);
       ctx.globalAlpha = n.demo ? 0.7 : 1;
-      ctx.fillStyle = isMe ? MET_COLOR : person ? DP.fg : style(n.kind).color;
+      ctx.fillStyle = isMe ? MET_COLOR : person ? P.fg : style(n.kind).color;
       ctx.fillText(text, n.x!, top);
       ctx.globalAlpha = 1;
     }
@@ -237,7 +241,7 @@ export default function Graph({
             // Made-up person: same circle, hollow and dashed, so it reads as a person who isn't real.
             ctx.beginPath();
             ctx.arc(x, y, r, 0, 2 * Math.PI);
-            ctx.fillStyle = DP.bg;
+            ctx.fillStyle = P.bg;
             ctx.fill();
             ctx.setLineDash([3 / scale, 2 / scale]);
             ctx.lineWidth = 1.5 / scale;
@@ -267,7 +271,7 @@ export default function Graph({
             if (n.type === "topic") tracePath(ctx, style(n.kind).shape, x, y, r + 4 / scale);
             else ctx.arc(x, y, r + 4 / scale, 0, 2 * Math.PI);
             ctx.lineWidth = 2 / scale;
-            ctx.strokeStyle = DP.fg;
+            ctx.strokeStyle = P.fg;
             ctx.stroke();
           }
         }}

@@ -1,16 +1,16 @@
 import type { Question } from "@/lib/questions";
-import { DP } from "./colors";
+import { BASE, type Palette } from "./colors";
 import type { Shape } from "./shapes";
 
 // Each topic question gets its own colour and shape, in question order, so the graph and legend
 // follow whatever questions the organiser set. Yellow is kept for "you" and "met" links.
-const COLORS = [DP.orange, DP.red, DP.green, DP.cyan, DP.pink];
 const SHAPES: Shape[] = ["square", "pentagon", "triangle", "hexagon", "diamond"];
 
 export type KindStyle = { label: string; color: string; shape: Shape };
 export type Kinds = Record<string, KindStyle>;
 
-export function kindStyles(questions: Question[]): Kinds {
+export function kindStyles(questions: Question[], palette: Palette = BASE): Kinds {
+  const COLORS = [palette.orange, palette.red, palette.green, palette.cyan, palette.pink];
   const kinds: Kinds = {};
   questions
     .filter((q) => q.topic)
@@ -21,4 +21,5 @@ export function kindStyles(questions: Question[]): Kinds {
   return kinds;
 }
 
-export const FALLBACK_KIND: KindStyle = { label: "", color: DP.comment, shape: "circle" };
+export const fallbackKind = (palette: Palette = BASE): KindStyle => ({ label: "", color: palette.comment, shape: "circle" });
+export const FALLBACK_KIND = fallbackKind();

@@ -9,6 +9,9 @@ import { limitMessage, supabase, type EventInfo, type Participant } from "@/lib/
 import CopyLink from "./CopyLink";
 import JoinQR from "./JoinQR";
 import LocalDate from "./LocalDate";
+import Logo from "./Logo";
+import Panel from "./Panel";
+import ThemeToggle from "./ThemeToggle";
 import QuestionEditor from "./QuestionEditor";
 
 const noop = () => () => {};
@@ -46,13 +49,26 @@ export default function EventAdmin({ event }: { event: EventInfo }) {
   const status = !key ? "none" : verdict?.key !== key ? "checking" : verdict.ok ? "ok" : "denied";
 
   return (
-    <main className="mx-auto max-w-5xl space-y-10 px-5 py-8 md:px-10 md:py-12">
-      <header>
-        <Link href={eventPath(event.slug)} className="text-sm text-dp-cyan">
-          ← {event.name}
+    <main className="relative isolate mx-auto max-w-5xl space-y-6 px-4 py-6 md:space-y-8 md:px-10 md:py-10">
+      <div className="hero-glow pointer-events-none fixed inset-0 -z-10" aria-hidden />
+      <div className="flex items-center justify-between">
+        <Link href="/" aria-label="MeetGraph home">
+          <Logo size={30} />
         </Link>
-        <p className="mt-6 text-xs uppercase tracking-widest text-dp-comment">Organiser</p>
-        <h1 className="text-3xl font-semibold tracking-tight md:text-5xl">{event.name}</h1>
+        <ThemeToggle />
+      </div>
+      <header className="space-y-3 pt-2 pb-2 md:pt-6">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-dp-orange/15 px-3 py-1 text-sm font-medium text-dp-orange">
+          <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+            <rect x="3" y="7" width="10" height="7" rx="1.5" />
+            <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
+          </svg>
+          Organiser page
+        </span>
+        <h1 className="text-3xl font-semibold tracking-tight text-balance md:text-5xl">{event.name}</h1>
+        <Link href={eventPath(event.slug)} className="inline-flex items-center gap-1 font-medium text-dp-cyan hover:text-dp-pink">
+          Open the live graph →
+        </Link>
       </header>
 
       {status === "checking" ? (
@@ -80,6 +96,7 @@ export default function EventAdmin({ event }: { event: EventInfo }) {
 function Unlock({ event, denied }: { event: EventInfo; denied: boolean }) {
   const [value, setValue] = useState("");
   return (
+    <Panel accent="orange" shape="square" title="Unlock the organiser tools">
     <form
       className="max-w-lg space-y-3"
       onSubmit={(e) => {
@@ -94,14 +111,15 @@ function Unlock({ event, denied }: { event: EventInfo; denied: boolean }) {
       <input className="input" value={value} onChange={(e) => setValue(e.target.value)} placeholder="https://…/admin#key=…" autoCapitalize="off" autoCorrect="off" />
       <button className="h-11 rounded-lg bg-dp-purple px-5 font-semibold text-dp-bg">Unlock</button>
     </form>
+    </Panel>
   );
 }
 
 function Share({ event, origin, adminKey }: { event: EventInfo; origin: string; adminKey: string }) {
   return (
-    <section className="grid gap-6 md:grid-cols-[1fr_auto]">
+    <Panel accent="cyan" shape="hexagon" title="Share">
+      <div className="grid gap-6 md:grid-cols-[1fr_auto]">
       <div className="space-y-4">
-        <h2 className="text-xl font-semibold">Share</h2>
         <CopyLink label="Attendee link: put it on slides, chat or a printed QR" url={origin + eventPath(event.slug)} />
         <CopyLink label="Organiser link: keep it private, anyone with it can remove people" url={origin + adminPath(event.slug, adminKey)} secret />
         <p className="text-sm text-dp-comment">
@@ -109,7 +127,8 @@ function Share({ event, origin, adminKey }: { event: EventInfo; origin: string; 
         </p>
       </div>
       <JoinQR slug={event.slug} eventName={event.name} alwaysShow />
-    </section>
+      </div>
+    </Panel>
   );
 }
 
@@ -146,18 +165,16 @@ function Moderation({ event, adminKey }: { event: EventInfo; adminKey: string })
   };
 
   return (
-    <section className="space-y-3">
-      <h2 className="text-xl font-semibold">
-        People <span className="text-base font-normal text-dp-comment">{people ? people.length : ""}</span>
-      </h2>
+    <Panel accent="purple" shape="circle" title="People" count={people?.length}>
       {people === null ? (
         <p className="text-dp-comment">Loading…</p>
       ) : people.length === 0 ? (
         <p className="text-dp-comment">Nobody has joined yet.</p>
       ) : (
-        <ul className="divide-y divide-dp-selection rounded-xl border border-dp-selection">
+        <ul className="divide-y divide-dp-selection/70 rounded-xl border border-dp-selection/70 bg-dp-bg/60">
           {people.map((p) => (
             <li key={p.id} className="flex items-center gap-3 px-4 py-3">
+              <span className="size-2.5 shrink-0 rounded-full bg-dp-purple" aria-hidden />
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{p.name}</p>
                 <p className="truncate text-sm text-dp-comment">{summary(p) || "No answers"}</p>
@@ -168,7 +185,7 @@ function Moderation({ event, adminKey }: { event: EventInfo; adminKey: string })
           ))}
         </ul>
       )}
-    </section>
+    </Panel>
   );
 }
 
@@ -228,7 +245,7 @@ function DeleteEvent({ event, adminKey }: { event: EventInfo; adminKey: string }
 
   if (step === "done")
     return (
-      <section className="space-y-2 rounded-xl border border-dp-green/50 p-4">
+      <section className="tinted space-y-2 rounded-2xl p-5" style={{ "--accent": "var(--dp-green)" } as React.CSSProperties}>
         <p className="font-medium text-dp-green">Event deleted</p>
         <p className="text-sm text-dp-comment">The graph, everyone’s answers and the organiser link are gone. Open pages show that the event has ended.</p>
         <Link
@@ -242,8 +259,7 @@ function DeleteEvent({ event, adminKey }: { event: EventInfo; adminKey: string }
     );
 
   return (
-    <section className="space-y-3">
-      <h2 className="text-xl font-semibold">Delete event</h2>
+    <Panel accent="red" shape="diamond" title="Delete event">
       <p className="text-sm text-dp-comment">
         This event and everyone’s answers are deleted automatically on <LocalDate iso={event.expires_at} withTime />. You can delete it
         sooner.
@@ -253,7 +269,7 @@ function DeleteEvent({ event, adminKey }: { event: EventInfo; adminKey: string }
           Delete this event now
         </button>
       ) : (
-        <div className="max-w-lg space-y-3 rounded-xl border border-dp-red/60 p-4">
+        <div className="max-w-lg space-y-3 rounded-xl border border-dp-red/60 bg-dp-bg/60 p-4">
           <p className="text-sm">
             This removes the graph and every attendee’s answers for good. Type <span className="font-semibold">{event.name}</span> to confirm.
           </p>
@@ -273,6 +289,6 @@ function DeleteEvent({ event, adminKey }: { event: EventInfo; adminKey: string }
           </div>
         </div>
       )}
-    </section>
+    </Panel>
   );
 }

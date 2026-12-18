@@ -30,9 +30,13 @@ export function Chip({
       className={`rounded-full border px-3 py-1.5 text-sm transition ${
         active
           ? "border-transparent font-medium text-dp-bg"
-          : "border-dp-comment/40 text-dp-fg hover:border-dp-purple disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:border-dp-comment/40"
+          : "text-dp-fg hover:brightness-125 disabled:cursor-not-allowed disabled:opacity-35"
       }`}
-      style={active ? { background: color ?? "var(--color-dp-purple)" } : undefined}
+      style={
+        active
+          ? { background: color ?? "var(--dp-purple)" }
+          : { borderColor: `color-mix(in srgb, ${color ?? "var(--dp-comment)"} 45%, transparent)` }
+      }
     >
       {label}
     </button>
@@ -41,18 +45,23 @@ export function Chip({
 
 export function TopicTag({ kind, label }: { kind: KindStyle; label: string }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-dp-selection px-2.5 py-1 text-xs">
-      <span style={{ color: kind.color }}>{kind.label}</span>
+    <span
+      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs"
+      style={{ background: `color-mix(in srgb, ${kind.color} 14%, transparent)` }}
+    >
+      <span className="font-medium" style={{ color: kind.color }}>{kind.label}</span>
       <span className="text-dp-fg">{label}</span>
     </span>
   );
 }
 
-function Q({ n, title, hint, children }: { n: number; title: string; hint?: string; children: React.ReactNode }) {
+function Q({ n, title, hint, color, children }: { n: number; title: string; hint?: string; color?: string; children: React.ReactNode }) {
   return (
     <fieldset className="space-y-2">
       <legend className="mb-2 text-[15px] font-medium text-dp-fg">
-        <span className="mr-1.5 text-dp-comment">{n}.</span>
+        <span className="mr-1.5 font-semibold tabular-nums" style={{ color: color ?? "var(--dp-comment)" }}>
+          {n}.
+        </span>
         {title}
       </legend>
       {hint && <p className="-mt-1 text-xs text-dp-comment">{hint}</p>}
@@ -119,7 +128,9 @@ export default function JoinForm({
   return (
     <form onSubmit={submit} className="space-y-6 pb-6">
       <div>
-        <h2 className="text-xl font-semibold text-dp-purple">Join the graph</h2>
+        <h2 className="text-2xl font-semibold">
+          Join the <span className="text-dp-purple">graph</span>
+        </h2>
         <p className="text-sm text-dp-comment">Only your name is required. Every answer gives you more people to meet.</p>
       </div>
 
@@ -128,7 +139,7 @@ export default function JoinForm({
       </Q>
 
       {questions.map((q, i) => (
-        <Q key={q.id} n={i + 2} title={q.prompt} hint={q.type === "many" && q.max ? [q.hint, `${answers[q.id]?.picks?.length ?? 0}/${q.max} picked`].filter(Boolean).join(" · ") : q.hint}>
+        <Q key={q.id} n={i + 2} color={kinds[q.id]?.color} title={q.prompt} hint={q.type === "many" && q.max ? [q.hint, `${answers[q.id]?.picks?.length ?? 0}/${q.max} picked`].filter(Boolean).join(" · ") : q.hint}>
           {q.type === "text" ? (
             <TextQuestion
               q={q}

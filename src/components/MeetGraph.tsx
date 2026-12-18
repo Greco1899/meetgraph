@@ -7,8 +7,10 @@ import { saveMe, useMe } from "@/lib/identity";
 import { supabase, type Connection, type EventInfo, type Participant } from "@/lib/supabase";
 import { answersOf, questionsOf, safeHref, type Question } from "@/lib/questions";
 import { participantTopics, topicNodeId, type Topic } from "@/lib/topics";
-import { DP } from "./colors";
-import { FALLBACK_KIND, kindStyles, type Kinds } from "./kinds";
+import { usePalette, VARS as DP } from "./colors";
+import { fallbackKind, kindStyles, type Kinds } from "./kinds";
+import Logo from "./Logo";
+import ThemeToggle from "./ThemeToggle";
 import { svgPath, type Shape } from "./shapes";
 import JoinForm, { TopicTag } from "./JoinForm";
 import Link from "next/link";
@@ -19,7 +21,7 @@ const Graph = dynamic(() => import("./Graph"), { ssr: false });
 /** The event's questions and how their topics look, for the cards below the graph. */
 const Form = createContext<{ questions: Question[]; kinds: Kinds }>({ questions: [], kinds: {} });
 const useForm = () => useContext(Form);
-const kindOf = (kinds: Kinds, kind: string) => kinds[kind] ?? FALLBACK_KIND;
+const kindOf = (kinds: Kinds, kind: string) => kinds[kind] ?? fallbackKind(DP);
 
 /** The line under a name: the first short-answer question's answer ("Designer at a fintech"). */
 function subtitle(p: Participant, questions: Question[]) {
@@ -96,7 +98,10 @@ export default function MeetGraph({ event }: { event: EventInfo }) {
   const showDemo = !loading && livePeople.length < DEMO_UNTIL;
   const demo = useMemo(() => demoPeople(questions), [questions]);
   const people = useMemo(() => (showDemo ? [...livePeople, ...demo] : livePeople), [showDemo, livePeople, demo]);
-  const kinds = useMemo(() => kindStyles(questions), [questions]);
+  // CSS-variable colours for the HTML; the canvas needs real hexes for the current theme.
+  const kinds = useMemo(() => kindStyles(questions, DP), [questions]);
+  const palette = usePalette();
+  const graphKinds = useMemo(() => kindStyles(questions, palette), [questions, palette]);
   const connections = useMemo(() => (showDemo ? [...liveConnections, ...DEMO_CONNECTIONS] : liveConnections), [showDemo, liveConnections]);
 
   const topicsById = useMemo(() => new Map(people.map((p) => [p.id, participantTopics(p, questions)])), [people, questions]);
@@ -173,7 +178,10 @@ export default function MeetGraph({ event }: { event: EventInfo }) {
     return (
       <main className="grid min-h-dvh place-items-center p-8 text-center">
         <div className="max-w-md space-y-3">
-          <h1 className="text-3xl font-semibold">{event.name} has ended</h1>
+          <Logo size={48} withName={false} className="mx-auto" />
+          <h1 className="text-3xl font-semibold">
+            <span className="text-dp-purple">{event.name}</span> has ended
+          </h1>
           <p className="text-dp-comment">The organiser closed this event, and everyone’s answers have been deleted.</p>
           <Link href="/" className="inline-block text-dp-cyan underline underline-offset-2">
             Go to MeetGraph
@@ -186,17 +194,22 @@ export default function MeetGraph({ event }: { event: EventInfo }) {
     <Form.Provider value={{ questions, kinds }}>
     <main className="flex h-dvh flex-col md:flex-row">
       <section className="relative min-h-[50dvh] flex-1 overflow-hidden">
+        <div className="hero-glow pointer-events-none absolute inset-0" aria-hidden />
+        <ThemeToggle small className="absolute top-4 right-4 z-20 bg-dp-bg/80 md:hidden" />
         <header className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-linear-to-b from-dp-bg from-60% to-transparent p-5 pb-8 md:right-auto md:bg-none md:p-7">
-          <Link href="/" className="pointer-events-auto text-sm font-semibold tracking-tight text-dp-fg/80 hover:text-dp-fg">
-            Meet<span className="text-dp-purple">Graph</span>
+          <Link href="/" className="pointer-events-auto mb-1.5 inline-block text-sm text-dp-fg/85 hover:text-dp-fg md:mb-2">
+            <Logo size={22} />
           </Link>
-          <h1 className="max-w-md text-2xl font-semibold tracking-tight text-dp-fg md:text-4xl">{event.name}</h1>
+          <h1 className="max-w-md pr-12 text-2xl font-semibold tracking-tight text-dp-fg md:pr-0 md:text-4xl">{event.name}</h1>
           <p className="mt-1 hidden max-w-md text-dp-fg/80 md:block">
             See who’s here, what you have in common, and who to talk to next.
           </p>
-          <p className="mt-3 text-xs uppercase tracking-widest text-dp-comment">
-            {livePeople.length} {livePeople.length === 1 ? "person" : "people"} · {metCount} met in person
-            {showDemo && <span> · {demo.length} demo profiles until {DEMO_UNTIL} people join</span>}
+          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-dp-comment md:mt-3 md:text-sm">
+            <span className="rounded-full bg-dp-purple/15 px-2.5 py-0.5 font-medium text-dp-purple">
+              {livePeople.length} {livePeople.length === 1 ? "person" : "people"}
+            </span>
+            <span className="rounded-full bg-dp-yellow/15 px-2.5 py-0.5 font-medium text-dp-yellow">{metCount} met in person</span>
+            {showDemo && <span className="text-xs">{demo.length} demo profiles until {DEMO_UNTIL} people join</span>}
           </p>
         </header>
 
@@ -221,11 +234,12 @@ export default function MeetGraph({ event }: { event: EventInfo }) {
           <div className="absolute inset-0 grid place-items-center text-dp-comment">Be the first one on the graph.</div>
         )}
 
-        <Graph people={people} topicsById={topicsById} kinds={kinds} connections={connections} meId={meId} selectedId={selectedId} onSelect={setSelectedId} />
+        <Graph people={people} topicsById={topicsById} kinds={graphKinds} connections={connections} meId={meId} selectedId={selectedId} onSelect={setSelectedId} />
         <JoinQR slug={event.slug} eventName={event.name} />
       </section>
 
-      <aside className="w-full shrink-0 overflow-y-auto border-t border-dp-comment/30 bg-dp-bg p-5 md:w-[400px] md:border-l md:border-t-0">
+      <aside className="relative w-full shrink-0 overflow-y-auto border-t border-dp-comment/30 bg-dp-bg p-5 md:w-[400px] md:border-l md:border-t-0">
+        <ThemeToggle className="absolute top-4 right-4 hidden md:grid" />
         {selectedPerson ? (
           <PersonCard
             person={selectedPerson}
@@ -327,8 +341,8 @@ function MePanel({
   return (
     <div className="space-y-5">
       <div>
-        <p className="text-xs uppercase tracking-widest text-dp-comment">You’re on the graph</p>
-        <h2 className="text-xl font-semibold text-dp-purple">{me.name}</h2>
+        <p className="text-sm font-medium text-dp-yellow">You’re on the graph</p>
+        <h2 className="text-2xl font-semibold text-dp-purple">{me.name}</h2>
         <p className="text-sm text-dp-comment">
           You’ve met {metCount} {metCount === 1 ? "person" : "people"} so far.{" "}
           <button onClick={() => onPick(me.id)} className="text-dp-cyan hover:text-dp-pink">
@@ -337,7 +351,7 @@ function MePanel({
         </p>
       </div>
       <div>
-        <h3 className="mb-2 font-medium text-dp-fg">People you should meet</h3>
+        <h3 className="mb-2 font-semibold text-dp-pink">People you should meet</h3>
         {suggestions.length === 0 ? (
           <p className="text-sm text-dp-comment">No overlaps yet. As more people join, your matches show up here.</p>
         ) : (
@@ -448,7 +462,7 @@ function PersonCard({
       )}
 
       {shared.length > 0 && (
-        <div className="rounded-lg bg-dp-selection p-3">
+        <div className="tinted rounded-xl p-3" style={{ "--accent": DP.yellow } as React.CSSProperties}>
           <p className="mb-2 text-sm font-medium text-dp-yellow">You both share {shared.length === 1 ? "this" : `these ${shared.length}`}. Start here:</p>
           <TopicList topics={shared} />
         </div>
@@ -503,7 +517,10 @@ function TopicCard({
     <div className="space-y-4">
       <BackButton onClick={onClose} />
       <div>
-        <p className="text-xs uppercase tracking-widest" style={{ color: kindOf(kinds, topic.kind).color }}>
+        <p className="flex items-center gap-1.5 text-sm font-medium" style={{ color: kindOf(kinds, topic.kind).color }}>
+          <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden>
+            <path d={svgPath(kindOf(kinds, topic.kind).shape, 8, 8, 5.5)} fill="currentColor" />
+          </svg>
           {kindOf(kinds, topic.kind).label}
         </p>
         <h2 className="text-2xl font-semibold text-dp-fg">{topic.label}</h2>

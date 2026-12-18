@@ -14,6 +14,10 @@ import {
   type QuestionType,
 } from "@/lib/questions";
 import { limitMessage, supabase, type EventInfo } from "@/lib/supabase";
+import { VARS } from "./colors";
+import { kindStyles } from "./kinds";
+import Panel from "./Panel";
+import { svgPath } from "./shapes";
 
 const same = (a: Question[], b: Question[]) => JSON.stringify(cleanQuestions(a)) === JSON.stringify(cleanQuestions(b));
 
@@ -48,6 +52,8 @@ export default function QuestionEditor({ event, adminKey }: { event: EventInfo; 
   }, [event.id]);
 
   if (!saved) return <p className="text-dp-comment">Loading questions…</p>;
+  // Same colour and shape per topic question as the graph and its legend.
+  const kinds = kindStyles(draft, VARS);
 
   const dirty = !same(draft, saved.questions);
   const problem = problemWith(draft);
@@ -83,9 +89,8 @@ export default function QuestionEditor({ event, adminKey }: { event: EventInfo; 
   const full = draft.length >= LIMITS.questions;
 
   return (
-    <section className="space-y-4">
+    <Panel accent="green" shape="triangle" title="Questions">
       <div>
-        <h2 className="text-xl font-semibold">Questions</h2>
         <p className="mt-1 max-w-2xl text-sm text-dp-comment">
           {saved.custom ? "Your own set." : "You’re on the starter set, which works for most events."} Everyone is asked their name
           first. Picked answers become topics on the graph, which is how people find each other.
@@ -93,21 +98,35 @@ export default function QuestionEditor({ event, adminKey }: { event: EventInfo; 
       </div>
 
       <ol className="space-y-2">
-        <li className="rounded-xl border border-dp-selection px-4 py-3 text-dp-comment">
+        <li className="rounded-xl border border-dp-selection/70 bg-dp-bg/60 px-4 py-3 text-dp-comment">
           <span className="mr-2">1.</span>What should people call you? <span className="text-xs">(always asked)</span>
         </li>
         {draft.map((q, i) => (
-          <li key={q.id} className="rounded-xl border border-dp-selection">
+          <li
+            key={q.id}
+            className="rounded-xl border bg-dp-bg/60"
+            style={{ borderColor: `color-mix(in srgb, ${kinds[q.id]?.color ?? "var(--dp-selection)"} 45%, transparent)` }}
+          >
             <div className="flex items-center gap-2 px-4 py-3">
               <button onClick={() => setOpen(open === q.id ? null : q.id)} className="min-w-0 flex-1 text-left" aria-expanded={open === q.id}>
                 <p className="truncate">
-                  <span className="mr-2 text-dp-comment">{i + 2}.</span>
+                  <span className="mr-2 font-semibold tabular-nums" style={{ color: kinds[q.id]?.color ?? "var(--dp-comment)" }}>
+                    {i + 2}.
+                  </span>
                   {q.prompt || <span className="italic text-dp-comment">New question</span>}
                 </p>
                 <p className="text-xs text-dp-comment">
                   {TYPE_NAME[q.type]}
                   {q.label && ` · ${q.label}`}
-                  {q.topic && <span className="text-dp-green"> · on the graph</span>}
+                  {q.topic && kinds[q.id] && (
+                    <span style={{ color: kinds[q.id].color }}>
+                      {" · "}
+                      <svg viewBox="0 0 16 16" className="mb-px inline size-3" aria-hidden>
+                        <path d={svgPath(kinds[q.id].shape, 8, 8, 5.5)} fill="currentColor" />
+                      </svg>{" "}
+                      on the graph
+                    </span>
+                  )}
                 </p>
               </button>
               <IconButton label="Move up" disabled={i === 0} onClick={() => move(i, -1)}>↑</IconButton>
@@ -119,11 +138,11 @@ export default function QuestionEditor({ event, adminKey }: { event: EventInfo; 
         ))}
       </ol>
 
-      <div className="space-y-3 rounded-xl border border-dashed border-dp-comment/50 p-4">
+      <div className="space-y-3 rounded-xl border border-dashed border-dp-green/50 bg-dp-bg/40 p-4">
         <p className="text-sm font-medium">Add a question {full && <span className="font-normal text-dp-comment">(limit of {LIMITS.questions} reached)</span>}</p>
         <div className="flex flex-wrap gap-2">
           {(Object.keys(TYPE_NAME) as QuestionType[]).map((t) => (
-            <button key={t} disabled={full} onClick={() => add(blankQuestion(t))} className="h-10 rounded-lg border border-dp-comment/40 px-3 text-sm hover:border-dp-purple disabled:opacity-40">
+            <button key={t} disabled={full} onClick={() => add(blankQuestion(t))} className="h-10 rounded-lg border border-dp-green/40 px-3 text-sm text-dp-green hover:bg-dp-green/10 disabled:opacity-40">
               + {TYPE_NAME[t]}
             </button>
           ))}
@@ -133,7 +152,7 @@ export default function QuestionEditor({ event, adminKey }: { event: EventInfo; 
           {[...STARTER_QUESTIONS, ...QUESTION_LIBRARY]
             .filter((lib) => !draft.some((q) => q.id === lib.id))
             .map((lib) => (
-              <button key={lib.id} disabled={full} onClick={() => add(structuredClone(lib))} className="h-10 rounded-lg bg-dp-selection px-3 text-sm hover:ring-2 hover:ring-dp-purple disabled:opacity-40">
+              <button key={lib.id} disabled={full} onClick={() => add(structuredClone(lib))} className="h-10 rounded-lg bg-dp-selection/70 px-3 text-sm hover:ring-2 hover:ring-dp-green disabled:opacity-40">
                 + {lib.prompt}
               </button>
             ))}
@@ -173,7 +192,7 @@ export default function QuestionEditor({ event, adminKey }: { event: EventInfo; 
           {dirty && problem ? problem : status?.text}
         </p>
       </div>
-    </section>
+    </Panel>
   );
 }
 
@@ -198,7 +217,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 function Check({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: React.ReactNode }) {
   return (
     <label className="flex items-start gap-2 text-sm">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 size-4 accent-[var(--color-dp-purple)]" />
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 size-4 accent-[var(--dp-purple)]" />
       <span>{children}</span>
     </label>
   );
