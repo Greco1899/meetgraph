@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import { saveAdminKey } from "@/lib/identity";
 import { adminPath, eventPath, SLUG_RE, slugify } from "@/lib/links";
-import { supabase } from "@/lib/supabase";
+import { limitMessage, supabase } from "@/lib/supabase";
 import CopyLink from "./CopyLink";
 
 const noop = () => () => {};
@@ -31,7 +31,7 @@ export default function CreateEvent() {
       .single<{ slug: string; admin_key: string }>();
     setBusy(false);
     if (error?.code === "23505") return setErr("That link is taken. Change the end of it below.");
-    if (error || !data) return setErr("Couldn’t create the event. Check your connection and try again.");
+    if (error || !data) return setErr(limitMessage(error) ?? "Couldn’t create the event. Check your connection and try again.");
     saveAdminKey(data.slug, data.admin_key);
     setMade({ slug: data.slug, key: data.admin_key, name: name.trim() });
   };

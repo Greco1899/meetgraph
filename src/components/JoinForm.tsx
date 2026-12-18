@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { newSecret } from "@/lib/identity";
 import { LIMITS, normalizeLink, norm, type Answer, type Answers, type Question } from "@/lib/questions";
-import { supabase, type Participant } from "@/lib/supabase";
+import { limitMessage, supabase, type Participant } from "@/lib/supabase";
 import { suggestTags } from "@/lib/topics";
 import type { KindStyle } from "./kinds";
 
@@ -109,7 +109,7 @@ export default function JoinForm({
       .rpc("join_event", { p_slug: slug, p_name: name.trim().slice(0, 60), p_answers: out, p_key: key })
       .single<Participant>();
     setBusy(false);
-    if (error || !data) setErr("Couldn’t add you just now. Check your connection and try again.");
+    if (error || !data) setErr(limitMessage(error) ?? "Couldn’t add you just now. Check your connection and try again.");
     else onJoined(data, key);
   };
 

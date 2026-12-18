@@ -13,7 +13,7 @@ import {
   type Question,
   type QuestionType,
 } from "@/lib/questions";
-import { supabase, type EventInfo } from "@/lib/supabase";
+import { limitMessage, supabase, type EventInfo } from "@/lib/supabase";
 
 const same = (a: Question[], b: Question[]) => JSON.stringify(cleanQuestions(a)) === JSON.stringify(cleanQuestions(b));
 
@@ -72,7 +72,7 @@ export default function QuestionEditor({ event, adminKey }: { event: EventInfo; 
     const payload = questions && cleanQuestions(questions);
     const { data, error } = await supabase.rpc("admin_set_questions", { p_slug: event.slug, p_key: adminKey, p_questions: payload });
     setBusy(false);
-    if (error || !data) return setStatus({ text: "Couldn’t save. Check your connection and try again.", ok: false });
+    if (error || !data) return setStatus({ text: limitMessage(error) ?? "Couldn’t save. Check your connection and try again.", ok: false });
     const now = payload ?? STARTER_QUESTIONS;
     setSaved({ questions: now, custom: payload !== null });
     setDraft(now);

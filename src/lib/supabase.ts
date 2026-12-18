@@ -33,3 +33,7 @@ export type Connection = {
   target: string;
   created_at: string;
 };
+
+/** The database's rate-limit and event-full refusals (SQLSTATE MG429) carry a message fit to show people. */
+export const limitMessage = (error: { code?: string; message?: string } | null) =>
+  error?.code === "MG429" ? (error.message ?? "Too many requests. Wait a few minutes and try again.") : null;
