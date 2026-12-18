@@ -14,6 +14,7 @@ import {
   type QuestionType,
 } from "@/lib/questions";
 import { limitMessage, supabase, type EventInfo } from "@/lib/supabase";
+import AiQuestions from "./AiQuestions";
 import { VARS } from "./colors";
 import { kindStyles } from "./kinds";
 import Panel from "./Panel";
@@ -137,6 +138,8 @@ export default function QuestionEditor({ event, adminKey }: { event: EventInfo; 
           </li>
         ))}
       </ol>
+
+      <AiQuestions slug={event.slug} adminKey={adminKey} eventName={event.name} draft={draft} full={full} onAdd={add} />
 
       <div className="space-y-3 rounded-xl border border-dashed border-dp-green/50 bg-dp-bg/40 p-4">
         <p className="text-sm font-medium">Add a question {full && <span className="font-normal text-dp-comment">(limit of {LIMITS.questions} reached)</span>}</p>

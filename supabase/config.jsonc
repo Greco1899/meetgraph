@@ -494,5 +494,10 @@
       // and column/key alignment. Set to "null" to emit raw, unformatted SQL.
       // "format_options": "{\"keywordCase\":\"upper\",\"indent\":2,\"maxWidth\":180,\"commaStyle\":\"trailing\"}",
     }
+  },
+
+  // ai-assist checks the organiser key itself; the publishable key isn't a JWT.
+  "functions": {
+    "ai-assist": { "verify_jwt": false }
   }
 }

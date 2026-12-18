@@ -86,8 +86,11 @@ export function suggestTags(tagger: Question["tagger"], text: string): string[] 
   return [];
 }
 
+/** Topic merges the organiser approved: topic key → the label it shows as (events.topic_aliases). */
+export type TopicAliases = Record<string, string>;
+
 /** The one place a person becomes topics: every answer to a topic question, in question order. */
-export function participantTopics(p: Participant, questions: Question[]): Topic[] {
+export function participantTopics(p: Participant, questions: Question[], aliases?: TopicAliases | null): Topic[] {
   const answers = answersOf(p);
   const out: Topic[] = [];
   const seen = new Set<string>();
@@ -95,7 +98,8 @@ export function participantTopics(p: Participant, questions: Question[]): Topic[
     if (!q.topic) continue;
     const a = answers[q.id];
     const labels = q.type === "text" ? a?.tags : a?.picks;
-    for (const label of labels ?? []) {
+    for (const raw of labels ?? []) {
+      const label = aliases?.[topicKey(q.id, raw)] ?? raw;
       const key = topicKey(q.id, label);
       if (!label.trim() || seen.has(key)) continue;
       seen.add(key);

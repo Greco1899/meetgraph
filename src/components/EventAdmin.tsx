@@ -13,6 +13,7 @@ import Logo from "./Logo";
 import Panel from "./Panel";
 import ThemeToggle from "./ThemeToggle";
 import QuestionEditor from "./QuestionEditor";
+import TopicTidy from "./TopicTidy";
 
 const noop = () => () => {};
 const onHash = (cb: () => void) => {
@@ -79,6 +80,7 @@ export default function EventAdmin({ event }: { event: EventInfo }) {
         <>
           <Share event={event} origin={origin} adminKey={key!} />
           <QuestionEditor event={event} adminKey={key!} />
+          <TopicTidy event={event} adminKey={key!} />
           <Moderation event={event} adminKey={key!} />
           <DeleteEvent event={event} adminKey={key!} />
           <button

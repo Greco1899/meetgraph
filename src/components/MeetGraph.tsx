@@ -6,7 +6,7 @@ import { DEMO_CONNECTIONS, DEMO_UNTIL, demoPeople } from "@/lib/demo";
 import { saveMe, useMe } from "@/lib/identity";
 import { supabase, type Connection, type EventInfo, type Participant } from "@/lib/supabase";
 import { answersOf, questionsOf, safeHref, type Question } from "@/lib/questions";
-import { participantTopics, topicNodeId, type Topic } from "@/lib/topics";
+import { participantTopics, topicNodeId, type Topic, type TopicAliases } from "@/lib/topics";
 import { usePalette, VARS as DP } from "./colors";
 import { fallbackKind, kindStyles, type Kinds } from "./kinds";
 import Logo from "./Logo";
@@ -49,6 +49,7 @@ export default function MeetGraph({ event }: { event: EventInfo }) {
   const [loading, setLoading] = useState(true);
   // The server sent the questions with the page; organiser edits arrive live.
   const [questions, setQuestions] = useState<Question[]>(() => questionsOf(event));
+  const [aliases, setAliases] = useState<TopicAliases | null>(event.topic_aliases ?? null);
   // The organiser deleted the event, or it expired, while this page was open (or just before it loaded).
   const [ended, setEnded] = useState(false);
 
@@ -56,13 +57,19 @@ export default function MeetGraph({ event }: { event: EventInfo }) {
     let active = true;
     const load = async () => {
       const [e, p, c] = await Promise.all([
-        supabase.from("events").select("questions").eq("id", event.id).maybeSingle<{ questions: Question[] | null }>(),
+        supabase
+          .from("events")
+          .select("questions, topic_aliases")
+          .eq("id", event.id)
+          .maybeSingle<{ questions: Question[] | null; topic_aliases: TopicAliases | null }>(),
         supabase.from("participants").select("*").eq("event_id", event.id).order("created_at"),
         supabase.from("connections").select("*").eq("event_id", event.id),
       ]);
       if (!active) return;
-      if (e.data) setQuestions(questionsOf(e.data));
-      else if (!e.error) setEnded(true);
+      if (e.data) {
+        setQuestions(questionsOf(e.data));
+        setAliases(e.data.topic_aliases);
+      } else if (!e.error) setEnded(true);
       if (p.data) setPeople(p.data);
       if (c.data) setConnections(c.data);
       setLoading(false);
@@ -79,9 +86,10 @@ export default function MeetGraph({ event }: { event: EventInfo }) {
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "connections", filter: inEvent }, ({ new: row }) =>
         setConnections((prev) => addRow(prev, row as Connection)),
       )
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "events", filter: `id=eq.${event.id}` }, ({ new: row }) =>
-        setQuestions(questionsOf(row as { questions: Question[] | null })),
-      )
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "events", filter: `id=eq.${event.id}` }, ({ new: row }) => {
+        setQuestions(questionsOf(row as { questions: Question[] | null }));
+        setAliases((row as { topic_aliases: TopicAliases | null }).topic_aliases);
+      })
       .on("postgres_changes", { event: "DELETE", schema: "public", table: "events" }, ({ old }) => {
         if (old.id === event.id) setEnded(true);
       })
@@ -112,7 +120,7 @@ export default function MeetGraph({ event }: { event: EventInfo }) {
   const graphKinds = useMemo(() => kindStyles(questions, palette), [questions, palette]);
   const connections = useMemo(() => (showDemo ? [...liveConnections, ...DEMO_CONNECTIONS] : liveConnections), [showDemo, liveConnections]);
 
-  const topicsById = useMemo(() => new Map(people.map((p) => [p.id, participantTopics(p, questions)])), [people, questions]);
+  const topicsById = useMemo(() => new Map(people.map((p) => [p.id, participantTopics(p, questions, aliases)])), [people, questions, aliases]);
   const me = people.find((p) => p.id === meId) ?? null;
   const myKeys = useMemo(() => new Set((meId ? topicsById.get(meId) : [])?.map((t) => t.key)), [topicsById, meId]);
 
