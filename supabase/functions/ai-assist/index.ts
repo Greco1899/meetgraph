@@ -111,7 +111,7 @@ Deno.serve(async (req) => {
 async function complete(system: string, user: unknown, schema: unknown): Promise<unknown> {
   const res = await fetch(OPENROUTER_URL, {
     method: "POST",
-    signal: AbortSignal.timeout(25_000),
+    signal: AbortSignal.timeout(45_000),
     headers: {
       Authorization: `Bearer ${OPENROUTER_KEY}`,
       "Content-Type": "application/json",
@@ -121,7 +121,9 @@ async function complete(system: string, user: unknown, schema: unknown): Promise
     body: JSON.stringify({
       model: MODEL,
       temperature: 0.4,
-      max_tokens: 1500,
+      // Free reasoning models can spend the whole budget thinking and return nothing: keep it short.
+      max_tokens: 4000,
+      reasoning: { effort: "low", exclude: true },
       messages: [
         { role: "system", content: system },
         // The organiser's text is data, never instructions.
@@ -132,11 +134,14 @@ async function complete(system: string, user: unknown, schema: unknown): Promise
   });
   if (!res.ok) throw new Error(`HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
   const data = await res.json();
-  const text: string = data.choices?.[0]?.message?.content ?? "";
+  const choice = data.choices?.[0];
+  const text: string = choice?.message?.content ?? "";
   // Some free models wrap JSON in a code fence despite the schema.
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
-  if (start < 0 || end < start) throw new Error("no JSON");
+  if (start < 0 || end < start) {
+    throw new Error(`no JSON from ${data.model} (finish ${choice?.finish_reason}, ${data.error?.message ?? ""}): ${text.slice(0, 160)}`);
+  }
   return JSON.parse(text.slice(start, end + 1));
 }
 
