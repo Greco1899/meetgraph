@@ -21,7 +21,6 @@ A live networking graph for events. Organisers create an event and put its QR co
 - **Organiser page.** A private link to share the event, edit questions, tidy topics, and remove people.
 - **AI help for organisers.** Describe your event to get suggested questions, and merge duplicate topics ("SWE", "Software Eng" → "Engineer") so the right people link up. Runs on free models, with daily limits.
 - **Temporary by design.** Events and everything in them are deleted after 7 days, or sooner by the organiser.
-- **Light and dark.** Dracula PRO colours, following your device or the toggle.
 
 ## How Supabase is used
 
