@@ -36,5 +36,3 @@ MeetGraph has no backend server of its own. The browser talks to Supabase direct
 | **Rate limits in SQL** | A `rate_limits` table and `hit_rate_limit()` cap joins, "we met" links, new events and organiser actions, per client IP and per event. Insert triggers and the RPCs call it, so the limits hold whoever calls the API. Refusals use a custom SQLSTATE (`MG429`) that the UI turns into a friendly message. |
 | **pg_cron** | An hourly job runs `expire_events()`, which deletes events past their 7-day expiry. Participants, connections and keys go with them by cascade. |
 | **Edge Functions** | `supabase/functions/ai-assist` holds the OpenRouter key and calls free models for the organiser's AI help. Before each call, `ai_take_quota()` (callable only by the service role) checks the organiser key and enforces daily limits: per event, per IP and for the whole app. |
-
-See `CLAUDE.md` for architecture notes.
